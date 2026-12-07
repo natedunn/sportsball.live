@@ -25,6 +25,10 @@ struct TeamLogoView: View {
 		self.size = size
 	}
 
+	private var shouldInvertInDarkMode: Bool {
+		league == .nba && (abbreviation.uppercased() == "UTA" || slug?.lowercased() == "utah")
+	}
+
 	var body: some View {
 		let url = TeamDirectory.logoURL(
 			league: league,
@@ -35,9 +39,16 @@ struct TeamLogoView: View {
 		AsyncImage(url: url) { phase in
 			switch phase {
 			case .success(let image):
-				image
-					.resizable()
-					.scaledToFit()
+				if shouldInvertInDarkMode && colorScheme == .dark {
+					image
+						.resizable()
+						.scaledToFit()
+						.colorInvert()
+				} else {
+					image
+						.resizable()
+						.scaledToFit()
+				}
 			default:
 				fallbackBadge
 			}
@@ -56,7 +67,7 @@ struct TeamLogoView: View {
 			Circle()
 				.fill(accent.opacity(0.18))
 			Text(String(abbreviation.prefix(3)))
-				.font(.system(size: max(9, size * 0.30), weight: .bold, design: .rounded))
+				.font(.system(size: max(9, size * 0.30), weight: .bold, design: .monospaced))
 				.foregroundStyle(accent)
 				.minimumScaleFactor(0.6)
 				.lineLimit(1)
@@ -65,6 +76,8 @@ struct TeamLogoView: View {
 }
 
 struct PlayerHeadshotView: View {
+	@Environment(\.colorScheme) private var colorScheme
+
 	let espnPlayerId: String
 	let name: String
 	let fallbackURL: String?
@@ -90,8 +103,9 @@ struct PlayerHeadshotView: View {
 			}
 		}
 		.frame(width: size, height: size)
-		.background(Color(.secondarySystemFill))
+		.background(SBTheme.muted(colorScheme))
 		.clipShape(Circle())
+		.overlay(Circle().stroke(SBTheme.border(colorScheme), lineWidth: 1))
 	}
 
 	private var initialsBadge: some View {
@@ -101,16 +115,17 @@ struct PlayerHeadshotView: View {
 			.compactMap { $0.first.map(String.init) }
 			.joined()
 		return ZStack {
-			Circle().fill(Color(.secondarySystemFill))
+			Circle().fill(SBTheme.muted(colorScheme))
 			Text(initials.isEmpty ? "?" : initials)
-				.font(.system(size: max(11, size * 0.36), weight: .semibold, design: .rounded))
-				.foregroundStyle(.secondary)
+				.font(.system(size: max(11, size * 0.34), weight: .semibold, design: .monospaced))
+				.foregroundStyle(SBTheme.mutedText(colorScheme))
 		}
 	}
 }
 
 struct LeaguePickerMenu: View {
 	@EnvironmentObject private var session: AppSession
+	@Environment(\.colorScheme) private var colorScheme
 
 	var body: some View {
 		Menu {
@@ -120,20 +135,27 @@ struct LeaguePickerMenu: View {
 				}
 			}
 		} label: {
-			HStack(spacing: 4) {
+			HStack(spacing: 5) {
 				Text(session.league.displayName)
-					.font(.subheadline.weight(.semibold))
+					.font(.system(size: 13, weight: .bold))
+					.foregroundStyle(.primary)
 				Image(systemName: "chevron.down")
-					.font(.caption2.weight(.bold))
+					.font(.system(size: 10, weight: .bold))
+					.foregroundStyle(SBTheme.accent)
 			}
 			.padding(.horizontal, 10)
 			.padding(.vertical, 5)
-			.background(.ultraThinMaterial, in: Capsule())
+			.background(SBTheme.card(colorScheme), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+			.overlay(
+				RoundedRectangle(cornerRadius: 7, style: .continuous)
+					.stroke(SBTheme.border(colorScheme), lineWidth: 1)
+			)
 		}
 	}
 }
 
 struct GameStatusBadge: View {
+	@Environment(\.colorScheme) private var colorScheme
 	let eventStatus: String
 	let statusDetail: String?
 	let scheduledStart: Double
@@ -143,33 +165,31 @@ struct GameStatusBadge: View {
 		case "in_progress", "halftime", "end_of_period", "overtime":
 			HStack(spacing: 5) {
 				Circle()
-					.fill(Color.red)
+					.fill(SBTheme.accent)
 					.frame(width: 6, height: 6)
 				Text(liveText)
-					.font(.caption.weight(.bold))
-					.foregroundStyle(.red)
-					.monospacedDigit()
+					.font(.system(size: 11, weight: .semibold, design: .monospaced))
+					.foregroundStyle(SBTheme.accent)
+					.lineLimit(1)
 			}
-			.padding(.horizontal, 8)
-			.padding(.vertical, 3)
-			.background(Color.red.opacity(0.12), in: Capsule())
 		case "completed":
 			Text(statusDetail?.isEmpty == false ? statusDetail! : "Final")
-				.font(.caption.weight(.semibold))
-				.foregroundStyle(.secondary)
+				.font(.system(size: 12, weight: .medium))
+				.foregroundStyle(SBTheme.mutedText(colorScheme))
+				.lineLimit(1)
 		case "postponed":
 			Text("Postponed")
-				.font(.caption.weight(.semibold))
+				.font(.system(size: 12, weight: .semibold))
 				.foregroundStyle(.orange)
 		case "cancelled":
 			Text("Cancelled")
-				.font(.caption.weight(.semibold))
-				.foregroundStyle(.secondary)
+				.font(.system(size: 12, weight: .medium))
+				.foregroundStyle(SBTheme.mutedText(colorScheme))
 		default:
-			Text(GameDay.tipOffTime(ms: scheduledStart))
-				.font(.caption.weight(.semibold))
-				.foregroundStyle(.secondary)
-				.monospacedDigit()
+			Text("Starts \(GameDay.tipOffTime(ms: scheduledStart))")
+				.font(.system(size: 12, weight: .medium, design: .monospaced))
+				.foregroundStyle(SBTheme.mutedText(colorScheme))
+				.lineLimit(1)
 		}
 	}
 
@@ -188,11 +208,16 @@ struct InjuryStatusBadge: View {
 
 	var body: some View {
 		Text(status)
-			.font(.caption2.weight(.semibold))
+			.font(.system(size: 10, weight: .bold, design: .monospaced))
+			.textCase(.uppercase)
 			.foregroundStyle(tintColor)
 			.padding(.horizontal, 7)
-			.padding(.vertical, 2)
-			.background(tintColor.opacity(0.14), in: Capsule())
+			.padding(.vertical, 3)
+			.background(tintColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+			.overlay(
+				RoundedRectangle(cornerRadius: 5, style: .continuous)
+					.stroke(tintColor.opacity(0.30), lineWidth: 1)
+			)
 	}
 
 	private var tintColor: Color {
@@ -213,12 +238,11 @@ struct StatRankPill: View {
 		let isBottom = totalTeams >= 10 && rank > totalTeams - 5
 		let color: Color = isTop ? .green : (isBottom ? .red : .secondary)
 		Text("#\(rank)")
-			.font(.caption2.weight(.semibold))
-			.monospacedDigit()
+			.font(.system(size: 11, weight: .semibold, design: .monospaced))
 			.foregroundStyle(color)
 			.padding(.horizontal, 6)
 			.padding(.vertical, 2)
-			.background(color.opacity(isTop || isBottom ? 0.14 : 0.10), in: Capsule())
+			.background(color.opacity(isTop || isBottom ? 0.14 : 0.08), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
 	}
 }
 

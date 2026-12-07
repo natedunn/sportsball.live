@@ -221,6 +221,7 @@ struct ScoreboardGame: Decodable, Identifiable, Hashable {
 	let awayScore: Double?
 	let homeTeamRecord: String?
 	let awayTeamRecord: String?
+	let lastFetchedAt: Double?
 	let homeTeam: TeamDoc?
 	let awayTeam: TeamDoc?
 	let seriesRecord: SeriesRecord?
@@ -262,6 +263,7 @@ struct GameEventDoc: Decodable, Hashable {
 	let awayScore: Double?
 	let homeTeamRecord: String?
 	let awayTeamRecord: String?
+	let lastFetchedAt: Double?
 
 	var isLive: Bool {
 		switch eventStatus {

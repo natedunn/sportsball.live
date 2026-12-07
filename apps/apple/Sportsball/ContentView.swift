@@ -24,6 +24,7 @@ struct ContentView: View {
 					SettingsView()
 				}
 			}
+			.tint(SBTheme.accent)
 			.sheet(isPresented: $session.showSignInSheet) {
 				SignInSheet()
 			}
@@ -32,6 +33,8 @@ struct ContentView: View {
 }
 
 private struct ListsPlaceholderView: View {
+	@Environment(\.colorScheme) private var colorScheme
+
 	var body: some View {
 		NavigationStack {
 			ContentUnavailableView {
@@ -39,6 +42,8 @@ private struct ListsPlaceholderView: View {
 			} description: {
 				Text("Custom basketball lists shared across web and iOS are coming next.")
 			}
+			.frame(maxWidth: .infinity, maxHeight: .infinity)
+			.background(SBTheme.background(colorScheme))
 			.navigationTitle("Lists")
 			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {

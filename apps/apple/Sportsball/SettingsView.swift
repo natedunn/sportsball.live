@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SettingsView: View {
 	@EnvironmentObject private var session: AppSession
+	@Environment(\.colorScheme) private var colorScheme
 
 	var body: some View {
 		NavigationStack {
@@ -110,7 +111,10 @@ struct SettingsView: View {
 					}
 				}
 			}
+			.scrollContentBackground(.hidden)
+			.background(SBTheme.background(colorScheme))
 			.navigationTitle("Settings")
+			.navigationBarTitleDisplayMode(.inline)
 			.sportsballNavigationDestinations()
 		}
 	}

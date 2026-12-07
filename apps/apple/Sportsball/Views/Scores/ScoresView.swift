@@ -3,6 +3,8 @@ import SwiftUI
 
 struct ScoresView: View {
 	@EnvironmentObject private var session: AppSession
+	@Environment(\.colorScheme) private var colorScheme
+	@Environment(\.scenePhase) private var scenePhase
 
 	@State private var selectedDate: Date = GameDay.todayDate()
 	@State private var showDatePicker = false
@@ -16,6 +18,10 @@ struct ScoresView: View {
 		"\(session.serverURL)|\(session.league.rawValue)|\(dateKey)"
 	}
 
+	private var syncTaskKey: String {
+		"\(subscriptionKey)|\(scenePhase == .active)|\(games != nil)"
+	}
+
 	private var leagueFavorites: [FavoriteTeam] {
 		session.favorites.filter { $0.league == session.league.rawValue }
 	}
@@ -23,24 +29,14 @@ struct ScoresView: View {
 	var body: some View {
 		NavigationStack {
 			VStack(spacing: 0) {
-				dateNavigationBar
-				Divider()
+				datePaginationBar
+				Rectangle().fill(SBTheme.subtleBorder(colorScheme)).frame(height: 1)
 				contentBody
 			}
-			.background(Color(.systemGroupedBackground))
+			.background(SBTheme.background(colorScheme))
 			.navigationTitle("Scores")
 			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
-				ToolbarItem(placement: .topBarLeading) {
-					if !isToday {
-						Button("Today") {
-							withAnimation(.snappy) {
-								selectedDate = GameDay.todayDate()
-							}
-						}
-						.font(.subheadline.weight(.medium))
-					}
-				}
 				ToolbarItem(placement: .topBarTrailing) {
 					LeaguePickerMenu()
 				}
@@ -52,61 +48,89 @@ struct ScoresView: View {
 			.task(id: subscriptionKey) {
 				await subscribeToScoreboard()
 			}
+			.task(id: syncTaskKey) {
+				guard scenePhase == .active, let currentGames = games, !currentGames.isEmpty else { return }
+				await runLiveSyncLoop()
+			}
 		}
 	}
 
-	private var dateNavigationBar: some View {
-		HStack(spacing: 12) {
+	// MARK: - Web-Matched Date Pagination
+
+	private var datePaginationBar: some View {
+		HStack(spacing: 8) {
+			HStack(spacing: 0) {
+				Button {
+					withAnimation(.snappy(duration: 0.2)) {
+						selectedDate = GameDay.addingDays(-1, to: selectedDate)
+					}
+				} label: {
+					Image(systemName: "chevron.left")
+						.font(.system(size: 13, weight: .semibold))
+						.frame(width: 36, height: 34)
+				}
+				.buttonStyle(.plain)
+				.accessibilityLabel("Previous day")
+
+				Rectangle().fill(SBTheme.border(colorScheme)).frame(width: 1, height: 34)
+
+				Button {
+					showDatePicker = true
+				} label: {
+					Text(selectedDate.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().year()))
+						.font(.system(size: 13, weight: .medium, design: .monospaced))
+						.lineLimit(1)
+						.frame(maxWidth: .infinity)
+						.frame(height: 34)
+						.padding(.horizontal, 10)
+				}
+				.buttonStyle(.plain)
+
+				Rectangle().fill(SBTheme.border(colorScheme)).frame(width: 1, height: 34)
+
+				Button {
+					withAnimation(.snappy(duration: 0.2)) {
+						selectedDate = GameDay.addingDays(1, to: selectedDate)
+					}
+				} label: {
+					Image(systemName: "chevron.right")
+						.font(.system(size: 13, weight: .semibold))
+						.frame(width: 36, height: 34)
+				}
+				.buttonStyle(.plain)
+				.accessibilityLabel("Next day")
+			}
+			.background(SBTheme.card(colorScheme), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+			.overlay(
+				RoundedRectangle(cornerRadius: 7, style: .continuous)
+					.stroke(SBTheme.border(colorScheme), lineWidth: 1)
+			)
+
 			Button {
-				withAnimation(.snappy) {
-					selectedDate = GameDay.addingDays(-1, to: selectedDate)
+				withAnimation(.snappy(duration: 0.2)) {
+					selectedDate = GameDay.todayDate()
 				}
 			} label: {
-				Image(systemName: "chevron.left")
-					.font(.subheadline.weight(.semibold))
-					.frame(width: 34, height: 34)
-					.background(Color(.secondarySystemGroupedBackground), in: Circle())
+				Text("Today")
+					.font(.system(size: 13, weight: .medium))
+					.foregroundStyle(isToday ? SBTheme.mutedText(colorScheme) : Color.primary)
+					.padding(.horizontal, 12)
+					.frame(height: 34)
+					.background(SBTheme.card(colorScheme), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+					.overlay(
+						RoundedRectangle(cornerRadius: 7, style: .continuous)
+							.stroke(SBTheme.border(colorScheme), lineWidth: 1)
+					)
 			}
 			.buttonStyle(.plain)
-			.accessibilityLabel("Previous day")
-
-			Spacer()
-
-			Button {
-				showDatePicker = true
-			} label: {
-				HStack(spacing: 6) {
-					Text(GameDay.shortLabel(for: selectedDate))
-						.font(.headline)
-					Image(systemName: "calendar")
-						.font(.caption.weight(.semibold))
-						.foregroundStyle(.secondary)
-				}
-				.padding(.horizontal, 12)
-				.padding(.vertical, 6)
-				.background(Color(.secondarySystemGroupedBackground), in: Capsule())
-			}
-			.buttonStyle(.plain)
-
-			Spacer()
-
-			Button {
-				withAnimation(.snappy) {
-					selectedDate = GameDay.addingDays(1, to: selectedDate)
-				}
-			} label: {
-				Image(systemName: "chevron.right")
-					.font(.subheadline.weight(.semibold))
-					.frame(width: 34, height: 34)
-					.background(Color(.secondarySystemGroupedBackground), in: Circle())
-			}
-			.buttonStyle(.plain)
-			.accessibilityLabel("Next day")
+			.disabled(isToday)
 		}
-		.padding(.horizontal, 16)
+		.padding(.horizontal, 14)
 		.padding(.vertical, 10)
-		.background(Color(.systemBackground))
+		.background(SBTheme.background(colorScheme))
 	}
+
+	// MARK: - Content Body
 
 	@ViewBuilder
 	private var contentBody: some View {
@@ -119,6 +143,7 @@ struct ScoresView: View {
 				Button("Try Again") {
 					Task { await subscribeToScoreboard() }
 				}
+				.buttonStyle(.borderedProminent)
 			}
 		} else if let games {
 			if games.isEmpty {
@@ -130,7 +155,7 @@ struct ScoresView: View {
 						ContentUnavailableView {
 							Label("No \(session.league.displayName) Games", systemImage: "sportscourt")
 						} description: {
-							Text("There are no games scheduled for \(selectedDate.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())).")
+							Text("No games scheduled for \(selectedDate.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())).")
 						} actions: {
 							if !isToday {
 								Button("Jump to Today") {
@@ -141,7 +166,7 @@ struct ScoresView: View {
 						}
 						.padding(.top, 40)
 					}
-					.padding(16)
+					.padding(14)
 				}
 			} else {
 				ScrollView {
@@ -151,60 +176,69 @@ struct ScoresView: View {
 						}
 						ForEach(sortedGames(games)) { game in
 							NavigationLink(value: GameRoute(league: session.league, espnGameId: game.espnGameId)) {
-								ScoreboardGameCard(
+								WebStyleScoreboardCard(
 									league: session.league,
 									game: game,
-									isFavoriteGame: isFavoriteGame(game)
+									awayFavorited: isFavoriteTeam(game.awayTeam?.espnTeamId),
+									homeFavorited: isFavoriteTeam(game.homeTeam?.espnTeamId)
 								)
 							}
 							.buttonStyle(.plain)
 						}
 					}
-					.padding(.horizontal, 16)
+					.padding(.horizontal, 14)
 					.padding(.vertical, 12)
+				}
+				.refreshable {
+					await LiveScoreSync.syncGames(
+						client: session.client,
+						league: session.league,
+						games: games,
+						force: true
+					)
 				}
 			}
 		} else {
-			VStack(spacing: 12) {
+			VStack(spacing: 10) {
 				ProgressView()
+					.tint(SBTheme.accent)
 				Text("Loading \(session.league.displayName) scoreboard…")
-					.font(.subheadline)
-					.foregroundStyle(.secondary)
+					.font(.system(size: 13, design: .monospaced))
+					.foregroundStyle(SBTheme.mutedText(colorScheme))
 			}
 			.frame(maxWidth: .infinity, maxHeight: .infinity)
 		}
 	}
 
 	private var favoritesStrip: some View {
-		VStack(alignment: .leading, spacing: 8) {
-			Text("Favorites")
-				.font(.caption.weight(.semibold))
-				.foregroundStyle(.secondary)
-				.textCase(.uppercase)
-				.padding(.horizontal, 4)
-
-			ScrollView(.horizontal, showsIndicators: false) {
-				HStack(spacing: 10) {
-					ForEach(leagueFavorites) { fav in
-						let entry = TeamDirectory.entry(league: session.league, espnTeamId: fav.teamId)
-						NavigationLink(value: TeamRoute(league: session.league, espnTeamId: fav.teamId)) {
-							HStack(spacing: 6) {
-								TeamLogoView(
-									league: session.league,
-									abbreviation: entry?.abbreviation ?? fav.teamSlug.uppercased(),
-									espnTeamId: fav.teamId,
-									slug: fav.teamSlug,
-									size: 22
-								)
-								Text(entry?.abbreviation ?? fav.teamSlug.uppercased())
-									.font(.caption.weight(.bold))
-							}
-							.padding(.horizontal, 10)
-							.padding(.vertical, 6)
-							.background(Color(.secondarySystemGroupedBackground), in: Capsule())
+		ScrollView(.horizontal, showsIndicators: false) {
+			HStack(spacing: 8) {
+				ForEach(leagueFavorites) { fav in
+					let entry = TeamDirectory.entry(league: session.league, espnTeamId: fav.teamId)
+					NavigationLink(value: TeamRoute(league: session.league, espnTeamId: fav.teamId)) {
+						HStack(spacing: 6) {
+							Image(systemName: "star.fill")
+								.font(.system(size: 10))
+								.foregroundStyle(SBTheme.accent)
+							TeamLogoView(
+								league: session.league,
+								abbreviation: entry?.abbreviation ?? fav.teamSlug.uppercased(),
+								espnTeamId: fav.teamId,
+								slug: fav.teamSlug,
+								size: 18
+							)
+							Text(entry?.abbreviation ?? fav.teamSlug.uppercased())
+								.font(.system(size: 12, weight: .bold, design: .monospaced))
 						}
-						.buttonStyle(.plain)
+						.padding(.horizontal, 10)
+						.padding(.vertical, 6)
+						.background(SBTheme.card(colorScheme), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+						.overlay(
+							RoundedRectangle(cornerRadius: 7, style: .continuous)
+								.stroke(SBTheme.border(colorScheme), lineWidth: 1)
+						)
 					}
+					.buttonStyle(.plain)
 				}
 			}
 		}
@@ -219,9 +253,11 @@ struct ScoresView: View {
 					displayedComponents: [.date]
 				)
 				.datePickerStyle(.graphical)
+				.tint(SBTheme.accent)
 				.padding()
 				Spacer()
 			}
+			.background(SBTheme.background(colorScheme))
 			.navigationTitle("Select Date")
 			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
@@ -242,12 +278,13 @@ struct ScoresView: View {
 		.presentationDetents([.medium, .large])
 	}
 
+	private func isFavoriteTeam(_ espnTeamId: String?) -> Bool {
+		guard let espnTeamId else { return false }
+		return leagueFavorites.contains { $0.teamId == espnTeamId }
+	}
+
 	private func isFavoriteGame(_ game: ScoreboardGame) -> Bool {
-		let favIds = Set(leagueFavorites.map(\.teamId))
-		guard !favIds.isEmpty else { return false }
-		if let homeId = game.homeTeam?.espnTeamId, favIds.contains(homeId) { return true }
-		if let awayId = game.awayTeam?.espnTeamId, favIds.contains(awayId) { return true }
-		return false
+		isFavoriteTeam(game.homeTeam?.espnTeamId) || isFavoriteTeam(game.awayTeam?.espnTeamId)
 	}
 
 	private func sortedGames(_ list: [ScoreboardGame]) -> [ScoreboardGame] {
@@ -267,6 +304,8 @@ struct ScoresView: View {
 			return lhs.scheduledStart < rhs.scheduledStart
 		}
 	}
+
+	// MARK: - Convex Subscription + Live Sync Loop
 
 	private func subscribeToScoreboard() async {
 		games = nil
@@ -292,105 +331,148 @@ struct ScoresView: View {
 			}
 		}
 	}
+
+	private func runLiveSyncLoop() async {
+		while !Task.isCancelled {
+			if let current = games {
+				await LiveScoreSync.syncGames(
+					client: session.client,
+					league: session.league,
+					games: current
+				)
+			}
+			try? await Task.sleep(for: .seconds(LiveScoreSync.refreshIntervalSeconds))
+		}
+	}
 }
 
-private struct ScoreboardGameCard: View {
+// MARK: - Web-Matched Horizontal Matchup Scoreboard Card
+
+private struct WebStyleScoreboardCard: View {
+	@Environment(\.colorScheme) private var colorScheme
+
 	let league: League
 	let game: ScoreboardGame
-	let isFavoriteGame: Bool
+	let awayFavorited: Bool
+	let homeFavorited: Bool
 
 	var body: some View {
-		VStack(spacing: 12) {
-			HStack {
-				GameStatusBadge(
-					eventStatus: game.eventStatus,
-					statusDetail: game.statusDetail,
-					scheduledStart: game.scheduledStart
-				)
-				if isFavoriteGame {
-					Image(systemName: "star.fill")
-						.font(.caption2)
-						.foregroundStyle(.yellow)
-				}
-				Spacer()
-				if let series = game.seriesRecord {
-					Text("Series \(series.away) / \(series.home)")
-						.font(.caption2.weight(.semibold))
-						.foregroundStyle(.secondary)
-				} else if let venue = game.venue, !venue.isEmpty {
-					Text(venue)
-						.font(.caption2)
-						.foregroundStyle(.tertiary)
-						.lineLimit(1)
-				}
-			}
-
-			VStack(spacing: 10) {
-				teamRow(
+		SportsballCard {
+			HStack(spacing: 0) {
+				competitorSide(
 					team: game.awayTeam,
-					score: game.awayScore,
 					record: game.awayTeamRecord ?? game.awayTeam?.recordString,
-					isWinner: game.awayWon,
-					isLoser: game.homeWon
+					isFavorited: awayFavorited,
+					fade: .topLeft
 				)
-				teamRow(
+
+				centerScoreColumn
+
+				competitorSide(
 					team: game.homeTeam,
-					score: game.homeScore,
 					record: game.homeTeamRecord ?? game.homeTeam?.recordString,
-					isWinner: game.homeWon,
-					isLoser: game.awayWon
+					isFavorited: homeFavorited,
+					fade: .topRight
 				)
-			}
-		}
-		.padding(14)
-		.background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-		.overlay {
-			if game.isLive {
-				RoundedRectangle(cornerRadius: 16, style: .continuous)
-					.stroke(Color.red.opacity(0.35), lineWidth: 1)
 			}
 		}
 	}
 
-	private func teamRow(
+	private func competitorSide(
 		team: TeamDoc?,
-		score: Double?,
 		record: String?,
-		isWinner: Bool,
-		isLoser: Bool
+		isFavorited: Bool,
+		fade: TeamFlickeringGrid.FadeDirection
 	) -> some View {
-		HStack(spacing: 12) {
-			TeamLogoView(league: league, team: team, size: 32)
+		let teamColor = TeamDirectory.color(
+			league: league,
+			abbreviation: team?.abbreviation,
+			espnTeamId: team?.espnTeamId,
+			colorScheme: colorScheme
+		)
+		let shortName = shortTeamName(team)
 
-			VStack(alignment: .leading, spacing: 2) {
-				Text(team?.name ?? "TBD")
-					.font(.body.weight(isWinner ? .bold : .semibold))
-					.foregroundStyle(isLoser ? .secondary : .primary)
-					.lineLimit(1)
+		return ZStack {
+			TeamFlickeringGrid(color: teamColor, fade: fade, maxOpacity: 0.60)
 
-				HStack(spacing: 6) {
-					if let abbr = team?.abbreviation {
-						Text(abbr)
-							.font(.caption.weight(.medium))
-							.foregroundStyle(.secondary)
+			VStack(spacing: 6) {
+				ZStack(alignment: .topTrailing) {
+					TeamLogoView(league: league, team: team, size: 36)
+					if isFavorited {
+						Image(systemName: "star.fill")
+							.font(.system(size: 10))
+							.foregroundStyle(SBTheme.accent)
+							.offset(x: 4, y: -3)
 					}
+				}
+
+				VStack(spacing: 1) {
+					Text(shortName)
+						.font(.system(size: 13, weight: .bold))
+						.foregroundStyle(.primary)
+						.lineLimit(1)
+						.minimumScaleFactor(0.85)
+
 					if let record, !record.isEmpty {
 						Text(record)
-							.font(.caption)
-							.foregroundStyle(.tertiary)
-							.monospacedDigit()
+							.font(.system(size: 12, weight: .regular, design: .monospaced))
+							.foregroundStyle(SBTheme.mutedText(colorScheme))
+							.lineLimit(1)
 					}
 				}
 			}
+			.padding(.horizontal, 8)
+			.padding(.vertical, 14)
+		}
+		.frame(width: 102)
+		.clipped()
+	}
 
-			Spacer()
+	private var centerScoreColumn: some View {
+		VStack(spacing: 6) {
+			if !game.isScheduled, let away = game.awayScore, let home = game.homeScore {
+				HStack(spacing: 6) {
+					Text("\(away.intValue)")
+						.font(.system(size: 24, weight: .bold, design: .monospaced))
+						.foregroundStyle(game.homeWon ? SBTheme.mutedText(colorScheme) : Color.primary)
+					Text("—")
+						.font(.system(size: 18, weight: .bold))
+						.foregroundStyle(SBTheme.mutedText(colorScheme).opacity(0.6))
+					Text("\(home.intValue)")
+						.font(.system(size: 24, weight: .bold, design: .monospaced))
+						.foregroundStyle(game.awayWon ? SBTheme.mutedText(colorScheme) : Color.primary)
+				}
+				.lineLimit(1)
+				.minimumScaleFactor(0.8)
+			}
 
-			if !game.isScheduled, let score {
-				Text("\(score.intValue)")
-					.font(.title2.weight(isWinner ? .bold : .semibold))
-					.foregroundStyle(isLoser ? .secondary : .primary)
-					.monospacedDigit()
+			GameStatusBadge(
+				eventStatus: game.eventStatus,
+				statusDetail: game.statusDetail,
+				scheduledStart: game.scheduledStart
+			)
+
+			if let series = game.seriesRecord {
+				Text("Series \(series.away)–\(series.home)")
+					.font(.system(size: 10, weight: .semibold, design: .monospaced))
+					.foregroundStyle(SBTheme.mutedText(colorScheme))
+			} else if !game.isScheduled {
+				Text("Box score")
+					.font(.system(size: 11, weight: .medium))
+					.foregroundStyle(SBTheme.mutedText(colorScheme))
 			}
 		}
+		.frame(maxWidth: .infinity)
+		.padding(.horizontal, 4)
+		.padding(.vertical, 12)
+	}
+
+	private func shortTeamName(_ team: TeamDoc?) -> String {
+		guard let team else { return "TBD" }
+		// Strip city prefix when `name` holds full name like "Philadelphia 76ers"
+		if !team.location.isEmpty, team.name.lowercased().hasPrefix(team.location.lowercased() + " ") {
+			return String(team.name.dropFirst(team.location.count + 1))
+		}
+		return team.name
 	}
 }

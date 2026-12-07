@@ -3,6 +3,7 @@ import SwiftUI
 
 struct StandingsView: View {
 	@EnvironmentObject private var session: AppSession
+	@Environment(\.colorScheme) private var colorScheme
 
 	enum Mode: String, CaseIterable, Identifiable {
 		case standings = "Standings"
@@ -64,17 +65,12 @@ struct StandingsView: View {
 	var body: some View {
 		NavigationStack {
 			VStack(spacing: 0) {
-				Picker("Mode", selection: $mode) {
-					ForEach(Mode.allCases) { item in
-						Text(item.rawValue).tag(item)
-					}
-				}
-				.pickerStyle(.segmented)
-				.padding(.horizontal, 16)
-				.padding(.vertical, 10)
-				.background(Color(.systemBackground))
+				SBSegmentedBar(options: Mode.allCases, selection: $mode)
+					.padding(.horizontal, 14)
+					.padding(.vertical, 10)
+					.background(SBTheme.background(colorScheme))
 
-				Divider()
+				Rectangle().fill(SBTheme.subtleBorder(colorScheme)).frame(height: 1)
 
 				Group {
 					switch mode {
@@ -88,14 +84,14 @@ struct StandingsView: View {
 				}
 				.frame(maxWidth: .infinity, maxHeight: .infinity)
 			}
-			.background(Color(.systemGroupedBackground))
+			.background(SBTheme.background(colorScheme))
 			.navigationTitle("Standings")
 			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
 				ToolbarItem(placement: .topBarLeading) {
 					Text(season)
-						.font(.caption.weight(.semibold))
-						.foregroundStyle(.secondary)
+						.font(.system(size: 12, weight: .semibold, design: .monospaced))
+						.foregroundStyle(SBTheme.mutedText(colorScheme))
 				}
 				ToolbarItem(placement: .topBarTrailing) {
 					LeaguePickerMenu()
@@ -116,7 +112,7 @@ struct StandingsView: View {
 		}
 	}
 
-	// MARK: - Standings Table
+	// MARK: - Standings Table (matches apps/web/src/components/standings/standings-table.tsx)
 
 	@ViewBuilder
 	private var standingsContent: some View {
@@ -127,13 +123,8 @@ struct StandingsView: View {
 			ScrollView {
 				VStack(spacing: 12) {
 					if hasTwoConferences {
-						Picker("Conference", selection: $conference) {
-							ForEach(ConferenceFilter.allCases) { filter in
-								Text(filter.rawValue).tag(filter)
-							}
-						}
-						.pickerStyle(.segmented)
-						.padding(.horizontal, 16)
+						SBSegmentedBar(options: ConferenceFilter.allCases, selection: $conference)
+							.padding(.horizontal, 14)
 					}
 
 					if teams.isEmpty {
@@ -144,32 +135,31 @@ struct StandingsView: View {
 						)
 						.padding(.top, 40)
 					} else {
-						VStack(spacing: 0) {
-							standingsHeaderRow
-							ForEach(Array(teams.enumerated()), id: \.element.id) { index, team in
-								if shouldShowCutoffLine(afterIndex: index, conference: conference, hasTwoConferences: hasTwoConferences) {
-									Rectangle()
-										.fill(Color.accentColor.opacity(0.4))
-										.frame(height: 1.5)
-										.padding(.horizontal, 12)
-								} else if index > 0 {
-									Divider().padding(.leading, 44)
-								}
+						SportsballCard {
+							VStack(spacing: 0) {
+								standingsHeaderRow
+								ForEach(Array(teams.enumerated()), id: \.element.id) { index, team in
+									if let sectionTitle = sectionBandBefore(index: index, conference: conference, hasTwoConferences: hasTwoConferences) {
+										SBSectionBand(title: sectionTitle, topBorder: index > 0)
+									} else if index > 0 {
+										Rectangle().fill(SBTheme.subtleBorder(colorScheme)).frame(height: 1)
+									}
 
-								NavigationLink(value: TeamRoute(league: session.league, espnTeamId: team.espnTeamId, season: season)) {
-									standingsRow(rank: index + 1, team: team)
+									NavigationLink(value: TeamRoute(league: session.league, espnTeamId: team.espnTeamId, season: season)) {
+										standingsRow(rank: index + 1, team: team)
+									}
+									.buttonStyle(.plain)
 								}
-								.buttonStyle(.plain)
 							}
 						}
-						.background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-						.padding(.horizontal, 16)
+						.padding(.horizontal, 14)
 					}
 				}
 				.padding(.vertical, 12)
 			}
 		} else {
 			ProgressView("Loading standings…")
+				.tint(SBTheme.accent)
 		}
 	}
 
@@ -177,79 +167,87 @@ struct StandingsView: View {
 		HStack(spacing: 6) {
 			Text("#")
 				.frame(width: 22, alignment: .leading)
-			Text("Team")
+			Text("TEAM")
 				.frame(maxWidth: .infinity, alignment: .leading)
 			Text("W-L")
 				.frame(width: 44, alignment: .trailing)
 			Text("PCT")
 				.frame(width: 38, alignment: .trailing)
 			Text("GB")
-				.frame(width: 32, alignment: .trailing)
+				.frame(width: 30, alignment: .trailing)
 			Text("L10")
 				.frame(width: 34, alignment: .trailing)
 			Text("STRK")
 				.frame(width: 34, alignment: .trailing)
 		}
-		.font(.caption2.weight(.semibold))
-		.foregroundStyle(.secondary)
+		.font(.system(size: 10, weight: .semibold, design: .monospaced))
+		.foregroundStyle(SBTheme.mutedText(colorScheme))
 		.padding(.horizontal, 12)
-		.padding(.vertical, 10)
-		.background(Color(.tertiarySystemGroupedBackground).opacity(0.6))
+		.padding(.vertical, 9)
+		.background(SBTheme.mutedBand(colorScheme))
+		.overlay(alignment: .bottom) {
+			Rectangle().fill(SBTheme.subtleBorder(colorScheme)).frame(height: 1)
+		}
 	}
 
 	private func standingsRow(rank: Int, team: TeamDoc) -> some View {
 		let isFav = session.isFavorite(league: session.league, teamId: team.espnTeamId)
 		return HStack(spacing: 6) {
 			Text("\(rank)")
-				.font(.caption.weight(.semibold))
-				.foregroundStyle(.secondary)
-				.monospacedDigit()
+				.font(.system(size: 12, weight: .medium, design: .monospaced))
+				.foregroundStyle(SBTheme.mutedText(colorScheme))
 				.frame(width: 22, alignment: .leading)
 
-			HStack(spacing: 8) {
-				TeamLogoView(league: session.league, team: team, size: 24)
-				Text(team.name)
-					.font(.subheadline.weight(.semibold))
+			HStack(spacing: 7) {
+				TeamLogoView(league: session.league, team: team, size: 22)
+				Text(team.abbreviation)
+					.font(.system(size: 13, weight: .bold, design: .monospaced))
+					.frame(width: 34, alignment: .leading)
+				Text(shortTeamName(team))
+					.font(.system(size: 12))
+					.foregroundStyle(SBTheme.mutedText(colorScheme))
 					.lineLimit(1)
 				if isFav {
 					Image(systemName: "star.fill")
 						.font(.system(size: 9))
-						.foregroundStyle(.yellow)
+						.foregroundStyle(SBTheme.accent)
 				}
 			}
 			.frame(maxWidth: .infinity, alignment: .leading)
 
 			Text(team.recordString)
-				.font(.caption.weight(.semibold))
-				.monospacedDigit()
+				.font(.system(size: 12, weight: .semibold, design: .monospaced))
 				.frame(width: 44, alignment: .trailing)
 
 			Text(team.computedWinPct.winPctString)
-				.font(.caption)
-				.foregroundStyle(.secondary)
-				.monospacedDigit()
+				.font(.system(size: 12, design: .monospaced))
+				.foregroundStyle(SBTheme.mutedText(colorScheme))
 				.frame(width: 38, alignment: .trailing)
 
-			Text(team.gamesBack ?? "—")
-				.font(.caption)
-				.foregroundStyle(.secondary)
-				.monospacedDigit()
-				.frame(width: 32, alignment: .trailing)
+			Text(team.gamesBack == "0" ? "-" : (team.gamesBack ?? "-"))
+				.font(.system(size: 12, design: .monospaced))
+				.foregroundStyle(SBTheme.mutedText(colorScheme))
+				.frame(width: 30, alignment: .trailing)
 
-			Text(team.last10 ?? "—")
-				.font(.caption)
-				.foregroundStyle(.secondary)
-				.monospacedDigit()
+			Text(team.last10 ?? "-")
+				.font(.system(size: 12, design: .monospaced))
+				.foregroundStyle(SBTheme.mutedText(colorScheme))
 				.frame(width: 34, alignment: .trailing)
 
-			Text(team.streak ?? "—")
-				.font(.caption.weight(.medium))
+			Text(team.streak ?? "-")
+				.font(.system(size: 12, weight: .semibold, design: .monospaced))
 				.foregroundStyle(streakColor(team.streak))
-				.monospacedDigit()
 				.frame(width: 34, alignment: .trailing)
 		}
 		.padding(.horizontal, 12)
 		.padding(.vertical, 10)
+	}
+
+	private func shortTeamName(_ team: TeamDoc) -> String {
+		if !team.location.isEmpty, team.name.lowercased().hasPrefix(team.location.lowercased() + " ") {
+			return String(team.name.dropFirst(team.location.count + 1))
+		}
+		return team.name
 	}
 
 	private func displayedTeams(from standings: StandingsResponse, hasTwoConferences: Bool) -> [TeamDoc] {
@@ -275,23 +273,32 @@ struct StandingsView: View {
 		}
 	}
 
-	private func shouldShowCutoffLine(afterIndex index: Int, conference: ConferenceFilter, hasTwoConferences: Bool) -> Bool {
-		guard hasTwoConferences else { return false }
+	private func sectionBandBefore(index: Int, conference: ConferenceFilter, hasTwoConferences: Bool) -> String? {
+		guard hasTwoConferences else { return nil }
 		switch session.league {
 		case .nba:
-			return (conference == .east || conference == .west) && (index == 6 || index == 10)
+			guard conference == .east || conference == .west else { return nil }
+			if index == 6 { return "Play-In Tournament" }
+			if index == 10 { return "Out of Playoffs" }
+			return nil
 		case .wnba:
-			return conference == .league && index == 8
+			guard conference == .league else { return nil }
+			if index == 8 { return "Out of Playoffs" }
+			return nil
 		case .gleague:
-			return (conference == .east || conference == .west) && index == 6
+			guard conference == .east || conference == .west else { return nil }
+			if index == 0 { return "First Round Bye" }
+			if index == 2 { return "Playoff Bound" }
+			if index == 8 { return "Out of Playoffs" }
+			return nil
 		}
 	}
 
 	private func streakColor(_ streak: String?) -> Color {
-		guard let streak else { return .secondary }
+		guard let streak else { return SBTheme.mutedText(colorScheme) }
 		if streak.hasPrefix("W") { return .green }
 		if streak.hasPrefix("L") { return .red }
-		return .secondary
+		return SBTheme.mutedText(colorScheme)
 	}
 
 	// MARK: - Playoffs
@@ -326,11 +333,12 @@ struct StandingsView: View {
 							.buttonStyle(.plain)
 						}
 					}
-					.padding(16)
+					.padding(14)
 				}
 			}
 		} else {
 			ProgressView("Loading playoffs…")
+				.tint(SBTheme.accent)
 		}
 	}
 
@@ -393,42 +401,50 @@ struct StandingsView: View {
 	}
 
 	private func playoffSeriesCard(_ series: PlayoffSeries) -> some View {
-		VStack(spacing: 10) {
-			HStack {
-				Text(series.conferenceLabel)
-					.font(.caption.weight(.semibold))
-					.foregroundStyle(.secondary)
-					.textCase(.uppercase)
-				Spacer()
-				Text("Latest: \(GameDay.formatYYYYMMDD(series.latestGame.gameDate))")
-					.font(.caption2)
-					.foregroundStyle(.tertiary)
-			}
+		SportsballCard {
+			VStack(spacing: 0) {
+				HStack {
+					Text(series.conferenceLabel)
+						.font(.system(size: 11, weight: .semibold))
+						.tracking(0.8)
+						.textCase(.uppercase)
+						.foregroundStyle(SBTheme.mutedText(colorScheme))
+					Spacer()
+					Text(GameDay.formatYYYYMMDD(series.latestGame.gameDate))
+						.font(.system(size: 11, design: .monospaced))
+						.foregroundStyle(SBTheme.mutedText(colorScheme))
+				}
+				.padding(.horizontal, 12)
+				.padding(.vertical, 8)
+				.background(SBTheme.mutedBand(colorScheme))
 
-			playoffTeamRow(team: series.highTeam, wins: series.highWins, leading: series.highWins > series.lowWins)
-			playoffTeamRow(team: series.lowTeam, wins: series.lowWins, leading: series.lowWins > series.highWins)
+				Rectangle().fill(SBTheme.subtleBorder(colorScheme)).frame(height: 1)
+
+				VStack(spacing: 10) {
+					playoffTeamRow(team: series.highTeam, wins: series.highWins, leading: series.highWins > series.lowWins)
+					playoffTeamRow(team: series.lowTeam, wins: series.lowWins, leading: series.lowWins > series.highWins)
+				}
+				.padding(12)
+			}
 		}
-		.padding(14)
-		.background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
 	}
 
 	private func playoffTeamRow(team: PlayoffBracketTeam, wins: Int, leading: Bool) -> some View {
 		HStack(spacing: 10) {
 			if let seed = team.conferenceRank {
 				Text("\(seed.intValue)")
-					.font(.caption.weight(.bold))
-					.foregroundStyle(.secondary)
+					.font(.system(size: 12, weight: .bold, design: .monospaced))
+					.foregroundStyle(SBTheme.mutedText(colorScheme))
 					.frame(width: 18)
 			}
-			TeamLogoView(league: session.league, abbreviation: team.abbreviation, espnTeamId: team.espnTeamId, size: 28)
-			Text("\(team.location) \(team.name)")
-				.font(.subheadline.weight(leading ? .bold : .medium))
+			TeamLogoView(league: session.league, abbreviation: team.abbreviation, espnTeamId: team.espnTeamId, size: 26)
+			Text(team.name)
+				.font(.system(size: 14, weight: leading ? .bold : .medium))
 				.lineLimit(1)
 			Spacer()
 			Text("\(wins)")
-				.font(.title3.weight(leading ? .bold : .semibold))
-				.foregroundStyle(leading ? .primary : .secondary)
-				.monospacedDigit()
+				.font(.system(size: 20, weight: leading ? .bold : .semibold, design: .monospaced))
+				.foregroundStyle(leading ? Color.primary : SBTheme.mutedText(colorScheme))
 		}
 	}
 
@@ -439,23 +455,28 @@ struct StandingsView: View {
 			ScrollView(.horizontal, showsIndicators: false) {
 				HStack(spacing: 8) {
 					ForEach(LeaderStat.allCases) { stat in
+						let selected = leaderStat == stat
 						Button {
 							leaderStat = stat
 						} label: {
 							Text(stat.rawValue)
-								.font(.subheadline.weight(.semibold))
-								.padding(.horizontal, 14)
+								.font(.system(size: 12, weight: .bold, design: .monospaced))
+								.padding(.horizontal, 13)
 								.padding(.vertical, 7)
 								.background(
-									leaderStat == stat ? Color.accentColor : Color(.secondarySystemGroupedBackground),
-									in: Capsule()
+									selected ? SBTheme.accent : SBTheme.card(colorScheme),
+									in: RoundedRectangle(cornerRadius: 7, style: .continuous)
 								)
-								.foregroundStyle(leaderStat == stat ? Color.white : Color.primary)
+								.overlay(
+									RoundedRectangle(cornerRadius: 7, style: .continuous)
+										.stroke(selected ? SBTheme.accent : SBTheme.border(colorScheme), lineWidth: 1)
+								)
+								.foregroundStyle(selected ? Color.white : Color.primary)
 						}
 						.buttonStyle(.plain)
 					}
 				}
-				.padding(.horizontal, 16)
+				.padding(.horizontal, 14)
 				.padding(.vertical, 10)
 			}
 
@@ -468,69 +489,69 @@ struct StandingsView: View {
 					)
 				} else {
 					ScrollView {
-						VStack(spacing: 0) {
-							ForEach(Array(leaders.enumerated()), id: \.element.id) { index, player in
-								if index > 0 {
-									Divider().padding(.leading, 68)
-								}
-								NavigationLink(value: PlayerRoute(league: session.league, espnPlayerId: player.espnPlayerId, season: season)) {
-									HStack(spacing: 12) {
-										Text("\(index + 1)")
-											.font(.caption.weight(.bold))
-											.foregroundStyle(.secondary)
-											.monospacedDigit()
-											.frame(width: 22, alignment: .leading)
+						SportsballCard {
+							VStack(spacing: 0) {
+								ForEach(Array(leaders.enumerated()), id: \.element.id) { index, player in
+									if index > 0 {
+										Rectangle().fill(SBTheme.subtleBorder(colorScheme)).frame(height: 1)
+									}
+									NavigationLink(value: PlayerRoute(league: session.league, espnPlayerId: player.espnPlayerId, season: season)) {
+										HStack(spacing: 12) {
+											Text("\(index + 1)")
+												.font(.system(size: 12, weight: .bold, design: .monospaced))
+												.foregroundStyle(SBTheme.mutedText(colorScheme))
+												.frame(width: 22, alignment: .leading)
 
-										PlayerHeadshotView(
-											espnPlayerId: player.espnPlayerId,
-											name: player.name,
-											fallbackURL: player.headshot,
-											size: 40
-										)
+											PlayerHeadshotView(
+												espnPlayerId: player.espnPlayerId,
+												name: player.name,
+												fallbackURL: player.headshot,
+												size: 38
+											)
 
-										VStack(alignment: .leading, spacing: 2) {
-											Text(player.name)
-												.font(.subheadline.weight(.semibold))
-												.lineLimit(1)
-											HStack(spacing: 6) {
-												if let team = player.team {
-													TeamLogoView(league: session.league, team: team, size: 16)
-													Text(team.abbreviation)
-														.font(.caption.weight(.medium))
-														.foregroundStyle(.secondary)
-												}
-												if let pos = player.position, !pos.isEmpty {
-													Text("• \(pos)")
-														.font(.caption)
-														.foregroundStyle(.tertiary)
+											VStack(alignment: .leading, spacing: 2) {
+												Text(player.name)
+													.font(.system(size: 14, weight: .semibold))
+													.lineLimit(1)
+												HStack(spacing: 6) {
+													if let team = player.team {
+														TeamLogoView(league: session.league, team: team, size: 15)
+														Text(team.abbreviation)
+															.font(.system(size: 11, weight: .semibold, design: .monospaced))
+															.foregroundStyle(SBTheme.mutedText(colorScheme))
+													}
+													if let pos = player.position, !pos.isEmpty {
+														Text("· \(pos)")
+															.font(.system(size: 11, design: .monospaced))
+															.foregroundStyle(SBTheme.mutedText(colorScheme))
+													}
 												}
 											}
-										}
 
-										Spacer()
+											Spacer()
 
-										VStack(alignment: .trailing, spacing: 2) {
-											Text(leaderStat.formattedValue(for: player))
-												.font(.headline.weight(.bold))
-												.monospacedDigit()
-											Text(leaderStat.rawValue)
-												.font(.caption2)
-												.foregroundStyle(.secondary)
+											VStack(alignment: .trailing, spacing: 1) {
+												Text(leaderStat.formattedValue(for: player))
+													.font(.system(size: 17, weight: .bold, design: .monospaced))
+												Text(leaderStat.rawValue)
+													.font(.system(size: 10, weight: .medium, design: .monospaced))
+													.foregroundStyle(SBTheme.mutedText(colorScheme))
+											}
 										}
+										.padding(.horizontal, 12)
+										.padding(.vertical, 10)
 									}
-									.padding(.horizontal, 14)
-									.padding(.vertical, 10)
+									.buttonStyle(.plain)
 								}
-								.buttonStyle(.plain)
 							}
 						}
-						.background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-						.padding(.horizontal, 16)
+						.padding(.horizontal, 14)
 						.padding(.bottom, 16)
 					}
 				}
 			} else {
 				ProgressView("Loading leaders…")
+					.tint(SBTheme.accent)
 					.frame(maxWidth: .infinity, maxHeight: .infinity)
 			}
 		}

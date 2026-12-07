@@ -1,9 +1,9 @@
 #!/usr/bin/env sh
-# `pnpm dev`: this checkout's own local Convex backend, plus the app through
+# `pnpm dev`: this checkout's own local Convex backend, plus apps/web through
 # Portless at https://sportsball.localhost:1355 (main checkout) or
 # https://<worktree>.sportsball.localhost:1355 (any other worktree). Each checkout
-# has its own URL, ports and data, so several can run at once. See
-# docs/local-dev.md.
+# has its own URL, ports and data (packages/backend/.convex), so several can run
+# at once. See docs/local-dev.md.
 set -eu
 
 root="$(git rev-parse --show-toplevel)"
@@ -28,17 +28,24 @@ url="https://$name.localhost:$PORTLESS_PORT"
 
 [ -d node_modules ] || pnpm install --frozen-lockfile
 
-# Give .env.local its final values up front. Convex would otherwise write them
-# once its backend is up, which restarts Vite, and the Cloudflare plugin can
-# crash on that restart.
-touch .env.local
-grep -vE '^(CONVEX_DEPLOYMENT|VITE_CONVEX_URL|VITE_CONVEX_SITE_URL)=' .env.local > .env.tmp.local || true
-printf 'CONVEX_DEPLOYMENT=anonymous:anonymous-agent\nVITE_CONVEX_URL=http://127.0.0.1:%s\nVITE_CONVEX_SITE_URL=http://127.0.0.1:%s\n' \
-	"$cloud" "$site" >> .env.tmp.local
-if cmp -s .env.tmp.local .env.local; then rm .env.tmp.local; else mv .env.tmp.local .env.local; fi
+# Give .env.local files their final values up front. Convex would otherwise write
+# them once its backend is up, which restarts Vite, and the Cloudflare plugin
+# can crash on that restart.
+backend_env="$root/packages/backend/.env.local"
+touch "$backend_env"
+grep -vE '^CONVEX_DEPLOYMENT=' "$backend_env" > "$backend_env.tmp" || true
+printf 'CONVEX_DEPLOYMENT=anonymous:anonymous-agent\n' >> "$backend_env.tmp"
+if cmp -s "$backend_env.tmp" "$backend_env"; then rm "$backend_env.tmp"; else mv "$backend_env.tmp" "$backend_env"; fi
+
+web_env="$root/apps/web/.env.local"
+touch "$web_env"
+grep -vE '^(VITE_CONVEX_URL|VITE_CONVEX_SITE_URL)=' "$web_env" > "$web_env.tmp" || true
+printf 'VITE_CONVEX_URL=http://127.0.0.1:%s\nVITE_CONVEX_SITE_URL=http://127.0.0.1:%s\n' \
+	"$cloud" "$site" >> "$web_env.tmp"
+if cmp -s "$web_env.tmp" "$web_env"; then rm "$web_env.tmp"; else mv "$web_env.tmp" "$web_env"; fi
 
 # This checkout's backends, found by the data folder in their command line.
-backend_pids() { pgrep -f "convex-local-backend .*--local-storage $root/\.convex/local/default/" || true; }
+backend_pids() { pgrep -f "convex-local-backend .*--local-storage $root/packages/backend/\.convex/local/default/" || true; }
 
 # A backend whose parent is gone (pid 1) was left behind by a run that crashed:
 # stop it. One with a live parent is another `pnpm dev` of this checkout.
@@ -54,13 +61,14 @@ i=0
 while [ -n "$(backend_pids)" ] && [ "$i" -lt 20 ]; do i=$((i + 1)); sleep 0.5; done
 
 export CONVEX_AGENT_MODE=anonymous
-npx convex dev --local-cloud-port "$cloud" --local-site-port "$site" &
+(cd "$root/packages/backend" && npx convex dev --local-cloud-port "$cloud" --local-site-port "$site") &
 convex_pid=$!
 # Stop the backend too: if `convex dev` dies first, its backend outlives it.
 trap 'kill "$convex_pid" 2>/dev/null; for pid in $(backend_pids); do kill "$pid" 2>/dev/null; done' EXIT
 trap 'exit 130' INT TERM
 
 # Settings first, then the app.
-sh scripts/dev-seed.sh "$cloud" "$url"
+sh "$root/scripts/dev-seed.sh" "$cloud" "$url"
 
+cd "$root/apps/web"
 portless "$name" --force vite dev

@@ -4,20 +4,23 @@ node_modules/
 
 # Build outputs
 dist/
+.turbo/
 .vinxi/
 .output/
 .vercel/
 .netlify/
 .wrangler/
 
-# TanStack Router generated files (optional - can be committed for CI)
-# src/routeTree.gen.ts
-
 # TanStack Start cache
 .tanstack/
 
 # Local Convex backends (one per checkout, scripts/dev.sh)
 .convex/
+
+# Apple (generated from project.yml by `pnpm apple`, plus per-machine config & build output)
+apps/apple/Sportsball.xcodeproj/
+apps/apple/Config/Local.xcconfig
+apps/apple/build/
 
 # Environment files
 .env

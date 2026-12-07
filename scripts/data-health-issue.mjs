@@ -64,7 +64,7 @@ function buildReport(latest, error, issueOpen) {
 	if (error) {
 		return `Couldn't read the health check from Convex (\`${convexUrl}\`):\n\n\`\`\`\n${error}\n\`\`\``;
 	}
-	if (!latest) return "No data health check has run yet. It's scheduled daily at 19:30 UTC (`health-check` in `src/convex/crons.ts`).";
+	if (!latest) return "No data health check has run yet. It's scheduled daily at 19:30 UTC (`health-check` in `packages/backend/convex/crons.ts`).";
 
 	const ranAt = new Date(latest.ranAt).toISOString().replace("T", " ").slice(0, 16);
 	if (Date.now() - latest.ranAt > MAX_AGE_MS) {

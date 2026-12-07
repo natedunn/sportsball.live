@@ -1,108 +1,31 @@
 {
 	"name": "sportsball-live",
-	"version": "0.0.0",
+	"version": "1.13.0",
 	"private": true,
 	"type": "module",
 	"packageManager": "pnpm@10.28.2",
-	"release": {
-		"branches": [
-			"main"
-		],
-		"plugins": [
-			"@semantic-release/commit-analyzer",
-			"@semantic-release/release-notes-generator",
-			[
-				"@semantic-release/github",
-				{
-					"successComment": false,
-					"releasedLabels": false
-				}
-			]
-		]
+	"engines": {
+		"node": ">=22.12.0"
 	},
 	"scripts": {
 		"dev": "sh scripts/dev.sh",
-		"push:cloud-dev": "CONVEX_DEPLOYMENT=dev:brilliant-wren-578 convex dev --once",
-		"dev:convex": "convex dev",
-		"dev:web": "vite dev --port 3000 --host",
-		"build": "NODE_OPTIONS=--max-old-space-size=4096 vite build",
-		"release": "sh scripts/cloudflare-deploy.sh",
-		"release:preview": "sh scripts/preview-build.sh && wrangler preview --name \"$(sh scripts/preview-name.sh)\"",
-		"preview": "vite preview",
-		"convex:dev": "convex dev",
-		"lint": "eslint .",
-		"test": "vitest run",
-		"test:watch": "vitest",
-		"tsc": "tsc --noEmit",
-		"sync:prod": "npx convex export --prod --path /tmp/convex-prod-snapshot.zip && cd /tmp && mkdir -p convex-league-only && unzip -o convex-prod-snapshot.zip 'nbaTeam/*' 'nbaPlayer/*' 'nbaGameEvent/*' 'nbaTeamEvent/*' 'nbaPlayerEvent/*' 'wnbaTeam/*' 'wnbaPlayer/*' 'wnbaGameEvent/*' 'wnbaTeamEvent/*' 'wnbaPlayerEvent/*' 'gleagueTeam/*' 'gleaguePlayer/*' 'gleagueGameEvent/*' 'gleagueTeamEvent/*' 'gleaguePlayerEvent/*' 'bootstrapStatus/*' -d convex-league-only && cd convex-league-only && zip -r /tmp/convex-league-only.zip . && cd /Users/natedunn/Code/sportsball.live && npx convex import --replace -y /tmp/convex-league-only.zip && rm -rf /tmp/convex-prod-snapshot.zip /tmp/convex-league-only /tmp/convex-league-only.zip"
-	},
-	"dependencies": {
-		"@base-ui/react": "^1.1.0",
-		"@cf-wasm/og": "0.5.0",
-		"@cloudflare/vite-plugin": "^1.65.0",
-		"@convex-dev/auth": "2.0.0",
-		"@convex-dev/react-query": "^0.1.0",
-		"@react-three/drei": "^10.7.7",
-		"@react-three/fiber": "^9.5.0",
-		"@react-three/postprocessing": "^3.0.4",
-		"@tanstack/react-query": "^5.90.20",
-		"@tanstack/react-router": "^1.156.0",
-		"@tanstack/react-router-ssr-query": "^1.156.0",
-		"@tanstack/react-start": "^1.156.0",
-		"@tanstack/react-store": "^0.8.0",
-		"@tanstack/store": "^0.8.0",
-		"clsx": "^2.1.1",
-		"convex": "^1.48.0",
-		"date-fns": "^4.1.0",
-		"date-fns-tz": "^3.2.0",
-		"lucide-react": "^0.460.0",
-		"motion": "^12.29.2",
-		"postprocessing": "^6.38.2",
-		"react": "^19.2.3",
-		"react-day-picker": "^9.13.0",
-		"react-dom": "^19.2.3",
-		"recharts": "^3.7.0",
-		"tailwind-merge": "^3.4.0",
-		"three": "^0.182.0",
-		"vite-tsconfig-paths": "^6.0.5",
-		"zod": "^4.3.6"
+		"build": "turbo build",
+		"lint": "turbo lint",
+		"typecheck": "turbo typecheck",
+		"tsc": "turbo typecheck",
+		"test": "turbo test",
+		"push:cloud-dev": "cd packages/backend && CONVEX_DEPLOYMENT=dev:brilliant-wren-578 convex dev --once",
+		"release": "node scripts/release.mjs",
+		"staging:refresh": "sh scripts/staging-refresh.sh",
+		"deploy:env": "sh scripts/cloudflare-deploy.sh",
+		"deploy:preview": "sh scripts/preview-build.sh && cd apps/web && npx wrangler preview --config dist/server/wrangler.json --name \"$(sh ../../scripts/preview-name.sh)\"",
+		"apple": "sh apps/apple/scripts/apple.sh",
+		"apple:phone": "sh apps/apple/scripts/phone.sh",
+		"apple:testflight": "sh apps/apple/scripts/testflight.sh"
 	},
 	"devDependencies": {
-		"@convex-dev/eslint-plugin": "^5.0.1",
-		"@eslint/js": "^9.39.2",
-		"@tailwindcss/vite": "^4.1.18",
-		"@tanstack/eslint-plugin-query": "^5.105.0",
-		"@tanstack/eslint-plugin-router": "^1.162.0",
-		"@testing-library/jest-dom": "^6.9.1",
-		"@testing-library/react": "^16.3.2",
-		"@types/node": "^25.0.10",
-		"@types/react": "^19.2.9",
-		"@types/react-dom": "^19.2.3",
-		"@types/three": "^0.182.0",
-		"@vitejs/plugin-react": "^5.1.2",
-		"eslint": "^9.39.2",
-		"eslint-plugin-react-hooks": "^7.1.1",
-		"globals": "^17.13.0",
-		"jsdom": "^27.4.0",
-		"npm-run-all": "^4.1.5",
 		"portless": "^0.13.1",
-		"semantic-release": "^25.0.2",
-		"sharp": "^0.34.5",
-		"tailwindcss": "^4.1.18",
-		"typescript": "^5.9.3",
-		"typescript-eslint": "^8.72.1",
-		"vite": "^7.3.1",
-		"vitest": "^4.0.18",
-		"wrangler": "^4.154.0"
-	},
-	"pnpm": {
-		"onlyBuiltDependencies": [
-			"esbuild",
-			"sharp",
-			"workerd"
-		],
-		"patchedDependencies": {
-			"@convex-dev/auth": "patches/@convex-dev__auth.patch"
-		}
+		"turbo": "^2.11.11",
+		"typescript": "^5.9.3"
 	}
 }

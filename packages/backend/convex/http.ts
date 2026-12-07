@@ -1,8 +1,53 @@
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { appleWebClient, hashToken } from "./model/authHelpers";
+import {
+	exchangeAndRevoke,
+	REVOKE_CALLBACK_PATH,
+	revokeCallbackUrl,
+} from "./model/appleRevoke";
 
 const http = httpRouter();
+
+http.route({
+	path: REVOKE_CALLBACK_PATH,
+	method: "GET",
+	handler: httpAction(async (ctx, request) => {
+		const url = new URL(request.url);
+		const state = url.searchParams.get("state");
+		const code = url.searchParams.get("code");
+		if (!state) return new Response("Missing state", { status: 400 });
+
+		const claimed = await ctx.runMutation(internal.account.claimAppleRevoke, {
+			stateHash: await hashToken(state),
+		});
+		if (claimed === null) {
+			return new Response("Invalid or expired revocation link", { status: 400 });
+		}
+		const dest = new URL(claimed.redirectTo);
+		if (!claimed.userId || !code) {
+			dest.searchParams.set("appleRevoked", "error");
+			return Response.redirect(dest.toString(), 302);
+		}
+		try {
+			const sub = await exchangeAndRevoke({
+				code,
+				clientId: appleWebClient().clientId,
+				redirectUri: revokeCallbackUrl(),
+			});
+			const ok = await ctx.runMutation(internal.account.markAppleRevoked, {
+				userId: claimed.userId,
+				sub,
+			});
+			dest.searchParams.set("appleRevoked", ok ? "1" : "error");
+		} catch (error) {
+			console.error("Apple revoke failed:", error);
+			dest.searchParams.set("appleRevoked", "error");
+		}
+		return Response.redirect(dest.toString(), 302);
+	}),
+});
 
 // Image proxy HTTP action with Convex storage caching
 http.route({

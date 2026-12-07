@@ -940,4 +940,55 @@ export default defineSchema({
   })
     .index("by_userId", ["userId"])
     .index("by_provider_accountId", ["providerId", "accountId"]),
+
+  // Verified provider identities per profile (Apple + Google across web & iOS)
+  authIdentities: defineTable({
+    userId: v.id("profile"),
+    provider: v.union(v.literal("apple"), v.literal("google")),
+    providerAccountId: v.string(),
+    email: v.optional(v.string()),
+    emailVerified: v.boolean(),
+    name: v.optional(v.string()),
+    lastSignInAt: v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_account", ["provider", "providerAccountId"])
+    .index("by_email", ["email"]),
+
+  // Short-lived single-use tokens for connecting a second OAuth provider on web
+  authLinks: defineTable({
+    userId: v.id("profile"),
+    provider: v.union(v.literal("apple"), v.literal("google")),
+    stateHash: v.string(),
+    expiresAt: v.number(),
+    redeeming: v.boolean(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_state", ["stateHash"])
+    .index("by_redeeming", ["redeeming", "provider"]),
+
+  // Single-use tickets for native iOS Apple/Google ID token sign-in & connect
+  idTokenTickets: defineTable({
+    codeHash: v.string(),
+    nonceHash: v.string(),
+    provider: v.union(v.literal("apple"), v.literal("google")),
+    profile: v.any(),
+    linkUserId: v.optional(v.id("profile")),
+    expiresAt: v.number(),
+    redeemed: v.boolean(),
+  })
+    .index("by_code", ["codeHash"])
+    .index("by_nonce", ["nonceHash"])
+    .index("by_link", ["linkUserId"]),
+
+  // Fresh Apple token revocations required before deleting an Apple-linked account
+  appleRevocations: defineTable({
+    userId: v.id("profile"),
+    stateHash: v.string(),
+    redirectTo: v.string(),
+    expiresAt: v.number(),
+    revokedAt: v.optional(v.number()),
+  })
+    .index("by_state", ["stateHash"])
+    .index("by_user", ["userId"]),
 });

@@ -11,14 +11,14 @@ struct ContentView: View {
 				Tab("Scores", systemImage: "sportscourt") {
 					PlaceholderTabView(
 						title: "Scores",
-						subtitle: "Live \(session.league.rawValue) scoreboard and box scores (Milestone 3).",
+						subtitle: "Live \(session.league.displayName) scoreboard and box scores (Milestone 3).",
 						systemImage: "sportscourt"
 					)
 				}
 				Tab("Standings", systemImage: "list.number") {
 					PlaceholderTabView(
 						title: "Standings",
-						subtitle: "\(session.league.rawValue) standings, playoffs, and leaders (Milestone 3).",
+						subtitle: "\(session.league.displayName) standings, playoffs, and leaders (Milestone 3).",
 						systemImage: "list.number"
 					)
 				}
@@ -39,6 +39,9 @@ struct ContentView: View {
 				Tab("Settings", systemImage: "gearshape") {
 					SettingsView()
 				}
+			}
+			.sheet(isPresented: $session.showSignInSheet) {
+				SignInSheet()
 			}
 		}
 	}
@@ -72,7 +75,7 @@ private struct PlaceholderTabView: View {
 				ToolbarItem(placement: .topBarTrailing) {
 					Picker("League", selection: $session.league) {
 						ForEach(League.allCases) { league in
-							Text(league.rawValue).tag(league)
+							Text(league.displayName).tag(league)
 						}
 					}
 					.pickerStyle(.menu)

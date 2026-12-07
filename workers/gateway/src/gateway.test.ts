@@ -78,3 +78,42 @@ test("rate limits per IP", async () => {
 	const limited: Env = { ...env, CALLBACK_LIMITER: { limit: async () => ({ success: false }) } as RateLimit };
 	assert.equal((await call(`/oauth/google/callback?state=${PREFIX}${STATE}`, {}, limited)).status, 429);
 });
+
+async function mintPrefix(secret: string, route: string, target: string) {
+	const key = await crypto.subtle.importKey(
+		"raw",
+		new TextEncoder().encode(secret),
+		{ name: "HMAC", hash: "SHA-256" },
+		false,
+		["sign"],
+	);
+	const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${route}\n${target}`)));
+	const b64 = (bytes: Uint8Array) =>
+		btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+	return `${b64(new TextEncoder().encode(target))}.${b64(sig)}.`;
+}
+
+test("forwards Apple POST callback as an auto-submitting form", async () => {
+	const applePrefix = await mintPrefix(SECRET, "apple", "https://dashing-donkey-946.convex.site");
+	const body = new URLSearchParams({ code: "apple-code", state: `${applePrefix}${STATE}` }).toString();
+	const res = await call(`/oauth/apple/callback`, {
+		method: "POST",
+		headers: { "content-type": "application/x-www-form-urlencoded" },
+		body,
+	});
+	assert.equal(res.status, 200);
+	const html = await res.text();
+	assert.ok(html.includes('action="https://dashing-donkey-946.convex.site/oauth/apple/callback"'));
+	assert.ok(html.includes(`value="${STATE}"`));
+	assert.ok(html.includes('value="apple-code"'));
+});
+
+test("forwards Apple revoke GET to /account/apple-revoke", async () => {
+	const revokePrefix = await mintPrefix(SECRET, "apple-revoke", "https://dashing-donkey-946.convex.site");
+	const res = await call(`/oauth/apple/revoke?code=rev-code&state=${revokePrefix}${STATE}`);
+	assert.equal(res.status, 302);
+	const location = new URL(res.headers.get("location")!);
+	assert.equal(location.origin + location.pathname, "https://dashing-donkey-946.convex.site/account/apple-revoke");
+	assert.equal(location.searchParams.get("code"), "rev-code");
+	assert.equal(location.searchParams.get("state"), STATE);
+});

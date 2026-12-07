@@ -105,8 +105,19 @@ final class AppSession: ObservableObject {
 	@Published private(set) var isDeveloper = false
 	@Published private(set) var minimumBuild: String?
 	@Published private(set) var isConnected = false
+	@Published private(set) var currentSeasons: [League: String] = [:]
 
 	private var cancellables: Set<AnyCancellable> = []
+
+	func currentSeason(for league: League) -> String {
+		if let loaded = currentSeasons[league], !loaded.isEmpty {
+			return loaded
+		}
+		switch league {
+		case .wnba: return "2026"
+		case .nba, .gleague: return "2025-26"
+		}
+	}
 
 	var colorScheme: ColorScheme? { appearance.colorScheme }
 
@@ -324,6 +335,25 @@ final class AppSession: ObservableObject {
 				}
 			)
 			.store(in: &cancellables)
+
+		for league in League.allCases {
+			client
+				.subscribe(
+					to: "seasons:getCurrentName",
+					with: ["league": league.rawValue],
+					yielding: String?.self
+				)
+				.receive(on: DispatchQueue.main)
+				.sink(
+					receiveCompletion: { _ in },
+					receiveValue: { [weak self] seasonName in
+						if let seasonName, !seasonName.isEmpty {
+							self?.currentSeasons[league] = seasonName
+						}
+					}
+				)
+				.store(in: &cancellables)
+		}
 	}
 
 	private static func url(for target: BackendTarget) -> String {

@@ -9,32 +9,16 @@ struct ContentView: View {
 		} else {
 			TabView {
 				Tab("Scores", systemImage: "sportscourt") {
-					PlaceholderTabView(
-						title: "Scores",
-						subtitle: "Live \(session.league.displayName) scoreboard and box scores (Milestone 3).",
-						systemImage: "sportscourt"
-					)
+					ScoresView()
 				}
 				Tab("Standings", systemImage: "list.number") {
-					PlaceholderTabView(
-						title: "Standings",
-						subtitle: "\(session.league.displayName) standings, playoffs, and leaders (Milestone 3).",
-						systemImage: "list.number"
-					)
+					StandingsView()
 				}
 				Tab("Lists", systemImage: "star.square.on.square") {
-					PlaceholderTabView(
-						title: "Lists",
-						subtitle: "Custom basketball lists shared across web and iOS (Milestone 4).",
-						systemImage: "star.square.on.square"
-					)
+					ListsPlaceholderView()
 				}
 				Tab("Explore", systemImage: "magnifyingglass") {
-					PlaceholderTabView(
-						title: "Explore",
-						subtitle: "Search teams, players, and public lists across leagues (Milestone 4).",
-						systemImage: "magnifyingglass"
-					)
+					ExploreView()
 				}
 				Tab("Settings", systemImage: "gearshape") {
 					SettingsView()
@@ -47,38 +31,19 @@ struct ContentView: View {
 	}
 }
 
-private struct PlaceholderTabView: View {
-	@EnvironmentObject private var session: AppSession
-	let title: String
-	let subtitle: String
-	let systemImage: String
-
+private struct ListsPlaceholderView: View {
 	var body: some View {
 		NavigationStack {
 			ContentUnavailableView {
-				Label(title, systemImage: systemImage)
+				Label("Lists", systemImage: "star.square.on.square")
 			} description: {
-				VStack(spacing: 8) {
-					Text(subtitle)
-					HStack(spacing: 6) {
-						Circle()
-							.fill(session.isConnected ? Color.green : Color.orange)
-							.frame(width: 8, height: 8)
-						Text(session.isConnected ? "Connected to Convex" : "Connecting…")
-							.font(.caption)
-							.foregroundStyle(.secondary)
-					}
-				}
+				Text("Custom basketball lists shared across web and iOS are coming next.")
 			}
-			.navigationTitle(title)
+			.navigationTitle("Lists")
+			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
 				ToolbarItem(placement: .topBarTrailing) {
-					Picker("League", selection: $session.league) {
-						ForEach(League.allCases) { league in
-							Text(league.displayName).tag(league)
-						}
-					}
-					.pickerStyle(.menu)
+					LeaguePickerMenu()
 				}
 			}
 		}

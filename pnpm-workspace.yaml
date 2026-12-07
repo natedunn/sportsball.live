@@ -9,4 +9,4 @@ onlyBuiltDependencies:
   - workerd
 
 patchedDependencies:
-  "@convex-dev/auth": patches/@convex-dev__auth.patch
+  "@convex-dev/auth@2.1.0": patches/@convex-dev__auth@2.1.0.patch

@@ -1,58 +1,103 @@
-import { isAllowedTarget, isProvider, verifyRouting } from "./routing.ts";
-
-// One OAuth app per provider per tier registers this Worker's
-// /oauth/<provider>/callback as its only redirect URI. The deployment that
-// started the sign-in signed its address into `state`; we check it and send
-// the browser on to that deployment's own callback with the original state.
-// No provider credentials live here. See docs/auth-environments.md.
+import { ROUTES, isAllowedTarget, verifyRouting } from "./routing.ts";
 
 export interface Env {
-	/** Shared with each deployment's AUTH_GATEWAY_SECRET. `wrangler secret put`. */
 	ROUTING_SECRET: string;
-	/** Comma-separated origin patterns this tier may forward to. */
 	ALLOWED_TARGETS: string;
 	CALLBACK_LIMITER?: RateLimit;
 }
 
-const CALLBACK = /^\/oauth\/([a-z]+)\/callback$/;
+const MAX_FORM_BYTES = 64 * 1024;
 
 export default {
 	async fetch(request: Request, env: Env): Promise<Response> {
 		const url = new URL(request.url);
-		const match = CALLBACK.exec(url.pathname);
-		if (!match) {
+		const route = ROUTES[url.pathname as keyof typeof ROUTES];
+		if (!route) {
 			return url.pathname === "/" ? text(200, "Sportsball sign-in gateway.") : text(404, "Not found.");
 		}
-		if (request.method !== "GET") return text(405, "Method not allowed.");
-		const provider = match[1];
-		if (!isProvider(provider)) return text(404, "Not found.");
+		const isPost = request.method === "POST";
+		if (request.method !== "GET" && !(isPost && route.post)) {
+			return text(405, "Method not allowed.");
+		}
 
 		const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
 		if (env.CALLBACK_LIMITER && !(await env.CALLBACK_LIMITER.limit({ key: ip })).success) {
 			return text(429, "Too many sign-in attempts. Wait a minute and try again.");
 		}
 
-		const state = url.searchParams.get("state");
-		const routing = state && (await verifyRouting(env.ROUTING_SECRET, provider, state));
+		let fields: [string, string][];
+		if (isPost) {
+			if (Number(request.headers.get("content-length") ?? 0) > MAX_FORM_BYTES) {
+				return text(413, "Too large.");
+			}
+			const body = await request.text();
+			if (body.length > MAX_FORM_BYTES) return text(413, "Too large.");
+			fields = [...new URLSearchParams(body)];
+		} else {
+			fields = [...url.searchParams];
+		}
+
+		const state = fields.find(([key]) => key === "state")?.[1];
+		const routing = state && (await verifyRouting(env.ROUTING_SECRET, route.route, state));
 		if (!routing || !isAllowedTarget(routing.target, env.ALLOWED_TARGETS)) {
-			console.warn("gateway: rejected callback", { provider, hasState: !!state, routed: !!routing });
+			console.warn("gateway: rejected callback", {
+				route: route.route,
+				hasState: !!state,
+				routed: !!routing,
+			});
 			return text(400, "This sign-in link is invalid. Go back to Sportsball and try signing in again.");
 		}
 
-		const next = new URL(`${routing.target}/oauth/${provider}/callback`);
-		for (const [key, value] of url.searchParams) {
-			next.searchParams.append(key, key === "state" ? routing.state : value);
-		}
+		const next = new URL(`${routing.target}${route.path}`);
+		const forwarded = fields.map(([key, value]): [string, string] =>
+			key === "state" ? [key, routing.state] : [key, value],
+		);
+		if (isPost) return postOn(next, forwarded);
+		for (const [key, value] of forwarded) next.searchParams.append(key, value);
 		return new Response(null, {
 			status: 302,
-			headers: { Location: next.toString(), "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" },
+			headers: {
+				Location: next.toString(),
+				"Cache-Control": "no-store",
+				"Referrer-Policy": "no-referrer",
+			},
 		});
 	},
 } satisfies ExportedHandler<Env>;
 
+function postOn(action: URL, fields: [string, string][]) {
+	const nonce = crypto.randomUUID();
+	const inputs = fields
+		.map(([key, value]) => `<input type="hidden" name="${escape(key)}" value="${escape(value)}">`)
+		.join("");
+	const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Signing in…</title>
+<form method="post" action="${escape(action.toString())}">${inputs}<noscript><button type="submit">Continue to Sportsball</button></noscript></form>
+<script nonce="${nonce}">document.forms[0].submit()</script>`;
+	return new Response(html, {
+		status: 200,
+		headers: {
+			"Content-Type": "text/html; charset=utf-8",
+			"Cache-Control": "no-store",
+			"Referrer-Policy": "no-referrer",
+			"Content-Security-Policy": `default-src 'none'; script-src 'nonce-${nonce}'; base-uri 'none'; frame-ancestors 'none'`,
+		},
+	});
+}
+
+function escape(value: string) {
+	return value
+		.replace(/&/g, "&amp;")
+		.replace(/"/g, "&quot;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;");
+}
+
 function text(status: number, body: string) {
 	return new Response(body, {
 		status,
-		headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+		headers: {
+			"Content-Type": "text/plain; charset=utf-8",
+			"Cache-Control": "no-store",
+		},
 	});
 }

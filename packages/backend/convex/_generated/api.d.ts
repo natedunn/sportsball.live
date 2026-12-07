@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as account from "../account.js";
 import type * as admin from "../admin.js";
 import type * as app from "../app.js";
 import type * as auth from "../auth.js";
@@ -25,6 +26,10 @@ import type * as http from "../http.js";
 import type * as images from "../images.js";
 import type * as injuries from "../injuries.js";
 import type * as injuryHistory from "../injuryHistory.js";
+import type * as model_appleRevoke from "../model/appleRevoke.js";
+import type * as model_authHelpers from "../model/authHelpers.js";
+import type * as model_idToken from "../model/idToken.js";
+import type * as nativeSignIn from "../nativeSignIn.js";
 import type * as nba_actions from "../nba/actions.js";
 import type * as nba_migrations from "../nba/migrations.js";
 import type * as nba_mutations from "../nba/mutations.js";
@@ -43,6 +48,7 @@ import type * as shared_playerGames from "../shared/playerGames.js";
 import type * as shared_scoreboardSeries from "../shared/scoreboardSeries.js";
 import type * as shared_seasonHelpers from "../shared/seasonHelpers.js";
 import type * as shared_statsCalculations from "../shared/statsCalculations.js";
+import type * as signInMethods from "../signInMethods.js";
 import type * as users from "../users.js";
 import type * as validators from "../validators.js";
 import type * as wnba_actions from "../wnba/actions.js";
@@ -57,6 +63,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  account: typeof account;
   admin: typeof admin;
   app: typeof app;
   auth: typeof auth;
@@ -74,6 +81,10 @@ declare const fullApi: ApiFromModules<{
   images: typeof images;
   injuries: typeof injuries;
   injuryHistory: typeof injuryHistory;
+  "model/appleRevoke": typeof model_appleRevoke;
+  "model/authHelpers": typeof model_authHelpers;
+  "model/idToken": typeof model_idToken;
+  nativeSignIn: typeof nativeSignIn;
   "nba/actions": typeof nba_actions;
   "nba/migrations": typeof nba_migrations;
   "nba/mutations": typeof nba_mutations;
@@ -92,6 +103,7 @@ declare const fullApi: ApiFromModules<{
   "shared/scoreboardSeries": typeof shared_scoreboardSeries;
   "shared/seasonHelpers": typeof shared_seasonHelpers;
   "shared/statsCalculations": typeof shared_statsCalculations;
+  signInMethods: typeof signInMethods;
   users: typeof users;
   validators: typeof validators;
   "wnba/actions": typeof wnba_actions;
@@ -129,4 +141,5 @@ export declare const internal: FilterApi<
 export declare const components: {
   auth: import("@convex-dev/auth/_generated/component.js").ComponentApi<"auth">;
   authGoogle: import("@convex-dev/auth/components/google/_generated/component.js").ComponentApi<"authGoogle">;
+  authApple: import("@convex-dev/auth/components/apple/_generated/component.js").ComponentApi<"authApple">;
 };

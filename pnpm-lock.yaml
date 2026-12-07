@@ -5,9 +5,9 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  '@convex-dev/auth':
-    hash: 3d8e0e606c1b1602e8cef128e5969bc36317819ea71031df8994b0de48c4b1ca
-    path: patches/@convex-dev__auth.patch
+  '@convex-dev/auth@2.1.0':
+    hash: ac8596d9b7ba0ca4de9d0d1678e9bf1d5624d19929ce51b0dd4e9d91e31419e4
+    path: patches/@convex-dev__auth@2.1.0.patch
 
 importers:
 
@@ -35,8 +35,8 @@ importers:
         specifier: ^1.65.0
         version: 1.65.0(@types/node@25.0.10)(vite@7.3.1(@types/node@25.0.10)(jiti@2.6.1)(lightningcss@1.30.2)(terser@5.46.0)(tsx@4.21.0))(workerd@1.20261023.1)(wrangler@4.154.0(@cloudflare/workers-types@5.20261203.1)(@types/node@25.0.10))
       '@convex-dev/auth':
-        specifier: 2.0.0
-        version: 2.0.0(patch_hash=3d8e0e606c1b1602e8cef128e5969bc36317819ea71031df8994b0de48c4b1ca)(@standard-schema/spec@1.1.0)(convex@1.48.0(react@19.2.3))(react@19.2.3)(typescript@5.9.3)(zod@4.3.6)
+        specifier: 2.1.0
+        version: 2.1.0(patch_hash=ac8596d9b7ba0ca4de9d0d1678e9bf1d5624d19929ce51b0dd4e9d91e31419e4)(@standard-schema/spec@1.1.0)(convex@1.48.0(react@19.2.3))(react@19.2.3)(typescript@5.9.3)(zod@4.3.6)
       '@convex-dev/react-query':
         specifier: ^0.1.0
         version: 0.1.0(@tanstack/react-query@5.90.20(react@19.2.3))(convex@1.48.0(react@19.2.3))
@@ -186,11 +186,14 @@ importers:
   packages/backend:
     dependencies:
       '@convex-dev/auth':
-        specifier: 2.0.0
-        version: 2.0.0(patch_hash=3d8e0e606c1b1602e8cef128e5969bc36317819ea71031df8994b0de48c4b1ca)(@standard-schema/spec@1.1.0)(convex@1.48.0(react@19.2.3))(react@19.2.3)(typescript@5.9.3)(zod@4.3.6)
+        specifier: 2.1.0
+        version: 2.1.0(patch_hash=ac8596d9b7ba0ca4de9d0d1678e9bf1d5624d19929ce51b0dd4e9d91e31419e4)(@standard-schema/spec@1.1.0)(convex@1.48.0(react@19.2.3))(react@19.2.3)(typescript@5.9.3)(zod@4.3.6)
       convex:
         specifier: ^1.48.0
         version: 1.48.0(react@19.2.3)
+      jose:
+        specifier: 5.10.0
+        version: 5.10.0
     devDependencies:
       '@convex-dev/eslint-plugin':
         specifier: ^5.0.1
@@ -464,8 +467,8 @@ packages:
   '@cloudflare/workers-types@5.20261203.1':
     resolution: {integrity: sha512-eGUKXCBOnUGtTbDp+9KgyGOjVsJzxA3tRVUOy9NPgrBc7r/uI8PVXwigRgO9jVXFlY2lp9UWpyIQKj0pT7wkmQ==}
 
-  '@convex-dev/auth@2.0.0':
-    resolution: {integrity: sha512-x8tj4BeEkm9R/SlrrVvGS4jvHle4okGM2Ldni7q0KK1lKTpX0QCMDrULagqLUVTepyik23T+TXzcAurNXL1EEg==}
+  '@convex-dev/auth@2.1.0':
+    resolution: {integrity: sha512-C3fCWPIf74NJfl2SE8x7mUXHCx3nTX96QDRWFh4/tg/U3vuTpR6PZeLq3y63hsS9h/m1rzLElN42rXFENaGHLA==}
     peerDependencies:
       '@convex-dev/resend': ^0.2.8
       convex: ^1.48.0
@@ -4290,7 +4293,7 @@ snapshots:
 
   '@cloudflare/workers-types@5.20261203.1': {}
 
-  '@convex-dev/auth@2.0.0(patch_hash=3d8e0e606c1b1602e8cef128e5969bc36317819ea71031df8994b0de48c4b1ca)(@standard-schema/spec@1.1.0)(convex@1.48.0(react@19.2.3))(react@19.2.3)(typescript@5.9.3)(zod@4.3.6)':
+  '@convex-dev/auth@2.1.0(patch_hash=ac8596d9b7ba0ca4de9d0d1678e9bf1d5624d19929ce51b0dd4e9d91e31419e4)(@standard-schema/spec@1.1.0)(convex@1.48.0(react@19.2.3))(react@19.2.3)(typescript@5.9.3)(zod@4.3.6)':
     dependencies:
       '@convex-dev/batch-worker': 0.3.6(@standard-schema/spec@1.1.0)(convex@1.48.0(react@19.2.3))(react@19.2.3)(typescript@5.9.3)(zod@4.3.6)
       '@convex-dev/rate-limiter': 0.3.2(convex@1.48.0(react@19.2.3))(react@19.2.3)

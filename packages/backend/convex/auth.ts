@@ -1,14 +1,18 @@
 import { getAuthUserId, setupConvexAuth } from "@convex-dev/auth/server";
+import { setupApple } from "@convex-dev/auth/methods/apple/server";
 import { setupGoogle } from "@convex-dev/auth/methods/google/server";
+import type { RegisteredMutation } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import { components, internal } from "./_generated/api";
 import { mutation, query, type QueryCtx } from "./_generated/server";
 import { viaGateway } from "./authGateway";
+import {
+	allowedRedirectOrigins,
+	providerEnabled,
+	type OAuthProvider,
+} from "./model/authHelpers";
+import { redeemIdTokenTicket, type IdTokenSignInResult } from "./model/idToken";
 
-// Convex Auth v2. The core owns sessions and access tokens; each sign-in
-// method's component maps its accounts to users. Our `profile` table is the
-// users table: every method's `createUser` returns a profile id. The JWT
-// subject is the session id; `getAuthUserId` resolves it to the profile.
 const auth = setupConvexAuth({
 	component: components.auth,
 	usersTable: "profile",
@@ -16,23 +20,68 @@ const auth = setupConvexAuth({
 
 export const { signOut, refreshSession, isAuthenticated } = auth;
 
-// Exact origins sign-in may return to (comma-separated SITE_URL). Each
-// environment sets its own: prod, cloud dev, and every local worktree.
-const allowedRedirectOrigins = (process.env.SITE_URL ?? "http://localhost:3000")
-	.split(",")
-	.map((origin) => origin.trim())
-	.filter(Boolean);
+const oauthCallbacks = {
+	createUser: internal.users.createUser,
+	onSignIn: internal.users.onSignIn,
+};
 
 const google = setupGoogle(auth, {
 	component: components.authGoogle,
-	allowedRedirectOrigins,
-}).attachUserCallbacks({
-	createUser: internal.users.createUser,
-	onSignIn: internal.users.onSignIn,
-});
-// Routes Google's callback through the OAuth gateway when AUTH_GATEWAY_SECRET is set.
+	allowedRedirectOrigins: allowedRedirectOrigins(),
+}).attachUserCallbacks(oauthCallbacks);
+
 export const startSignInWithGoogle = viaGateway("google", google.startSignInWithGoogle);
 export const { completeSignInWithGoogle } = google;
+
+const apple = setupApple(auth, {
+	component: components.authApple,
+	allowedRedirectOrigins: allowedRedirectOrigins(),
+}).attachUserCallbacks(oauthCallbacks);
+
+export const startSignInWithApple = viaGateway("apple", apple.startSignInWithApple);
+export const { completeSignInWithApple } = apple;
+
+// Native iOS ID-token redemption using the same Convex Auth session machinery
+// and user callbacks as web sign-in (model/idToken.ts).
+type BindMethod = (options: {
+	name: string;
+	createUser: typeof oauthCallbacks.createUser;
+	onSignIn: typeof oauthCallbacks.onSignIn;
+}) => { authMutation: (fn: unknown) => unknown };
+const bindMethod = (auth as unknown as { bindMethod: BindMethod }).bindMethod;
+
+const idTokenRedemption = (
+	provider: OAuthProvider,
+): RegisteredMutation<"public", { code: string }, Promise<IdTokenSignInResult>> =>
+	bindMethod({
+		name: `${provider}IdToken`,
+		...oauthCallbacks,
+	}).authMutation({
+		args: { code: v.string() },
+		handler: (ctx: never, { code }: { code: string }) =>
+			redeemIdTokenTicket(ctx, provider, code),
+	}) as RegisteredMutation<"public", { code: string }, Promise<IdTokenSignInResult>>;
+
+export const completeSignInWithAppleIdToken: RegisteredMutation<
+	"public",
+	{ code: string },
+	Promise<IdTokenSignInResult>
+> = idTokenRedemption("apple");
+
+export const completeSignInWithGoogleIdToken: RegisteredMutation<
+	"public",
+	{ code: string },
+	Promise<IdTokenSignInResult>
+> = idTokenRedemption("google");
+
+/** Which OAuth providers are enabled on this deployment. */
+export const availableProviders = query({
+	args: {},
+	handler: async () => ({
+		apple: providerEnabled("apple"),
+		google: providerEnabled("google"),
+	}),
+});
 
 /** The signed-in user's profile row, or null when signed out. */
 export async function getCurrentProfile(ctx: QueryCtx) {
@@ -41,7 +90,6 @@ export async function getCurrentProfile(ctx: QueryCtx) {
 	return await ctx.db.get(userId);
 }
 
-// Get the current authenticated user
 export const getCurrentUser = query({
 	args: {},
 	handler: async (ctx) => {
@@ -59,20 +107,16 @@ export const getCurrentUser = query({
 	},
 });
 
-// Get a user by username (public profile)
 export const getUserByUsername = query({
 	args: { username: v.string() },
 	handler: async (ctx, args) => {
 		const user = await ctx.db
 			.query("profile")
-			.withIndex("by_username", (q) =>
-				q.eq("username", args.username.toLowerCase()),
-			)
+			.withIndex("by_username", (q) => q.eq("username", args.username.toLowerCase()))
 			.first();
 
 		if (!user) return null;
 
-		// Return only public fields
 		return {
 			id: user._id,
 			name: user.name,
@@ -103,7 +147,6 @@ export const isUsernameAvailable = query({
 	},
 });
 
-// Update the signed-in user's display name and/or username
 export const updateProfile = mutation({
 	args: {
 		name: v.optional(v.string()),

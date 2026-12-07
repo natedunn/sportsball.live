@@ -15,8 +15,9 @@
 		"./shared/*": "./convex/shared/*.ts"
 	},
 	"dependencies": {
-		"@convex-dev/auth": "2.0.0",
-		"convex": "^1.48.0"
+		"@convex-dev/auth": "2.1.0",
+		"convex": "^1.48.0",
+		"jose": "5.10.0"
 	},
 	"devDependencies": {
 		"@convex-dev/eslint-plugin": "^5.0.1",

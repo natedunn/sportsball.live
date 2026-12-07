@@ -1,21 +1,34 @@
 // The routing prefix a deployment puts in front of `state`, built by
-// `routingPrefix` in src/convex/authGateway.ts:
+// `routingPrefix` in packages/backend/convex/authGateway.ts:
 //
-//   <b64url(target)>.<b64url(HMAC-SHA256(secret, `${provider}\n${target}`))>.<state>
+//   <b64url(target)>.<b64url(HMAC-SHA256(secret, `${route}\n${target}`))>.<state>
 //
 // `target` is the deployment's CONVEX_SITE_URL (an origin, no path).
 
-export const PROVIDERS = ["google"] as const;
-export type Provider = (typeof PROVIDERS)[number];
+export const ROUTES = {
+	"/oauth/google/callback": {
+		route: "google",
+		path: "/oauth/google/callback",
+		post: false,
+	},
+	"/oauth/apple/callback": {
+		route: "apple",
+		path: "/oauth/apple/callback",
+		// Apple posts a form (response_mode=form_post) when requesting name/email.
+		post: true,
+	},
+	"/oauth/apple/revoke": {
+		route: "apple-revoke",
+		path: "/account/apple-revoke",
+		post: false,
+	},
+} as const;
 
-export function isProvider(value: string): value is Provider {
-	return (PROVIDERS as readonly string[]).includes(value);
-}
-
+export type Route = (typeof ROUTES)[keyof typeof ROUTES];
 export type Routing = { target: string; state: string };
 
 /** Verify the prefix on `state`; null if it's missing, malformed or forged. */
-export async function verifyRouting(secret: string, provider: Provider, prefixed: string): Promise<Routing | null> {
+export async function verifyRouting(secret: string, route: string, prefixed: string): Promise<Routing | null> {
 	const parts = prefixed.split(".");
 	if (parts.length !== 3) return null;
 	const [encodedTarget, encodedMac, state] = parts;
@@ -29,8 +42,7 @@ export async function verifyRouting(secret: string, provider: Provider, prefixed
 		false,
 		["verify"],
 	);
-	// subtle.verify compares in constant time.
-	const valid = await crypto.subtle.verify("HMAC", key, mac, new TextEncoder().encode(`${provider}\n${target}`));
+	const valid = await crypto.subtle.verify("HMAC", key, mac, new TextEncoder().encode(`${route}\n${target}`));
 	return valid ? { target, state } : null;
 }
 
@@ -46,7 +58,6 @@ export function isAllowedTarget(target: string, patterns: string): boolean {
 	} catch {
 		return false;
 	}
-	// Exactly an origin: no path, query, credentials or trailing slash.
 	if (url.origin !== target) return false;
 	return patterns
 		.split(",")
@@ -60,13 +71,9 @@ function matchesOrigin(url: URL, pattern: string): boolean {
 	if (!match) return false;
 	const [, scheme, host, port] = match;
 	if (url.protocol !== `${scheme}:`) return false;
-	if (port === "*") {
-		// any port, including the default
-	} else if ((url.port || "") !== (port ?? "")) {
-		return false;
-	}
+	if (port !== "*" && (url.port || "") !== (port ?? "")) return false;
 	if (host.startsWith("*.")) {
-		const suffix = host.slice(1); // ".convex.site"
+		const suffix = host.slice(1);
 		const label = url.hostname.slice(0, -suffix.length);
 		return url.hostname.endsWith(suffix) && /^[a-z0-9-]+$/.test(label);
 	}

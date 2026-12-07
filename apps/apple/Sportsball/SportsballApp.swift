@@ -8,6 +8,10 @@ struct SportsballApp: App {
 		WindowGroup {
 			ContentView()
 				.environmentObject(session)
+				.preferredColorScheme(session.colorScheme)
+				.onOpenURL { url in
+					_ = GoogleAccount.handle(url)
+				}
 		}
 	}
 }

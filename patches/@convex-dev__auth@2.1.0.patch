@@ -1,0 +1,222 @@
+diff --git a/dist/components/apple/convex.config.d.ts b/dist/components/apple/convex.config.d.ts
+index 6628d5251f320e7ed08f9472516d9b7a51339e3e..3ea1ba6d4b95adf06dbd2fbed3ee9683427b5a3a 100644
+--- a/dist/components/apple/convex.config.d.ts
++++ b/dist/components/apple/convex.config.d.ts
+@@ -29,6 +29,7 @@ declare const component: import("convex/server").ComponentDefinition<any, {
+     readonly TEAM_ID: import("convex/values").VString<string, "required">;
+     readonly KEY_ID: import("convex/values").VString<string, "required">;
+     readonly PRIVATE_KEY: import("convex/values").VString<string, "required">;
++    readonly CALLBACK_URL: import("convex/values").VString<string | undefined, "optional">;
+ }>;
+ export default component;
+ //# sourceMappingURL=convex.config.d.ts.map
+\ No newline at end of file
+diff --git a/dist/components/apple/convex.config.js b/dist/components/apple/convex.config.js
+index 641a82102e1a54af3237c13c5db94e1c928ff49e..d7889d9b889ce10d21945551c0eaf2a50af81006 100644
+--- a/dist/components/apple/convex.config.js
++++ b/dist/components/apple/convex.config.js
+@@ -32,6 +32,9 @@ const component = defineComponent("authApple", {
+         TEAM_ID: v.string(),
+         KEY_ID: v.string(),
+         PRIVATE_KEY: v.string(),
++        // Rama patch: overrides the callback URL (a gateway in front of
++        // several deployments). See lib/oauth/dbHelpers.
++        CALLBACK_URL: v.optional(v.string()),
+     },
+ });
+ export default component;
+diff --git a/dist/components/google/convex.config.d.ts b/dist/components/google/convex.config.d.ts
+index c066a2fe4bf84b57d9171f7dee36a44c69aa532d..9942c97b363f668f720bf23dd6a20a7fa443f857 100644
+--- a/dist/components/google/convex.config.d.ts
++++ b/dist/components/google/convex.config.d.ts
+@@ -15,6 +15,7 @@
+ declare const component: import("convex/server").ComponentDefinition<any, {
+     readonly CLIENT_ID: import("convex/values").VString<string, "required">;
+     readonly CLIENT_SECRET: import("convex/values").VString<string, "required">;
++    readonly CALLBACK_URL: import("convex/values").VString<string | undefined, "optional">;
+ }>;
+ export default component;
+ //# sourceMappingURL=convex.config.d.ts.map
+\ No newline at end of file
+diff --git a/dist/components/google/convex.config.js b/dist/components/google/convex.config.js
+index 2b6645aadf46874989f149d7535327619d93573b..a555fa8ab619744cc52fac91ad9a6d3d4c9dddcf 100644
+--- a/dist/components/google/convex.config.js
++++ b/dist/components/google/convex.config.js
+@@ -18,6 +18,9 @@ const component = defineComponent("authGoogle", {
+     env: {
+         CLIENT_ID: v.string(),
+         CLIENT_SECRET: v.string(),
++        // Rama patch: overrides the callback URL (a gateway in front of
++        // several deployments). See lib/oauth/dbHelpers.
++        CALLBACK_URL: v.optional(v.string()),
+     },
+ });
+ export default component;
+diff --git a/dist/internal-types/components/apple/convex.config.d.ts b/dist/internal-types/components/apple/convex.config.d.ts
+index 6628d5251f320e7ed08f9472516d9b7a51339e3e..3ea1ba6d4b95adf06dbd2fbed3ee9683427b5a3a 100644
+--- a/dist/internal-types/components/apple/convex.config.d.ts
++++ b/dist/internal-types/components/apple/convex.config.d.ts
+@@ -29,6 +29,7 @@ declare const component: import("convex/server").ComponentDefinition<any, {
+     readonly TEAM_ID: import("convex/values").VString<string, "required">;
+     readonly KEY_ID: import("convex/values").VString<string, "required">;
+     readonly PRIVATE_KEY: import("convex/values").VString<string, "required">;
++    readonly CALLBACK_URL: import("convex/values").VString<string | undefined, "optional">;
+ }>;
+ export default component;
+ //# sourceMappingURL=convex.config.d.ts.map
+\ No newline at end of file
+diff --git a/dist/internal-types/components/google/convex.config.d.ts b/dist/internal-types/components/google/convex.config.d.ts
+index c066a2fe4bf84b57d9171f7dee36a44c69aa532d..9942c97b363f668f720bf23dd6a20a7fa443f857 100644
+--- a/dist/internal-types/components/google/convex.config.d.ts
++++ b/dist/internal-types/components/google/convex.config.d.ts
+@@ -15,6 +15,7 @@
+ declare const component: import("convex/server").ComponentDefinition<any, {
+     readonly CLIENT_ID: import("convex/values").VString<string, "required">;
+     readonly CLIENT_SECRET: import("convex/values").VString<string, "required">;
++    readonly CALLBACK_URL: import("convex/values").VString<string | undefined, "optional">;
+ }>;
+ export default component;
+ //# sourceMappingURL=convex.config.d.ts.map
+\ No newline at end of file
+diff --git a/dist/lib/oauth/dbHelpers.js b/dist/lib/oauth/dbHelpers.js
+index 413df61ed0869fa9dbfffac0a1170a15b1dbf0a8..192a548ef7b914459c2556e3b1f4e82398c5e7d4 100644
+--- a/dist/lib/oauth/dbHelpers.js
++++ b/dist/lib/oauth/dbHelpers.js
+@@ -19,13 +19,17 @@ export async function insertAuthorizationRequest(ctx, fields) {
+     // convex/convex-backend@64c163a (July 2026); cloud always has it,
+     // self-hosted may not.
+     // TODO: remove this check when no longer needed.
++    // Rama patch: CALLBACK_URL (optional component env) overrides the
++    // callback, so several deployments can share one registered redirect URI
++    // behind a gateway (apps/gateway). Same as Onda's.
++    const callbackOverride = process.env.CALLBACK_URL;
+     const siteUrl = process.env.CONVEX_SITE_URL;
+-    if (siteUrl === undefined) {
++    if (!callbackOverride && siteUrl === undefined) {
+         throw new Error("CONVEX_SITE_URL is not visible inside the oauth component. " +
+             "This requires a Convex backend with system env vars in component " +
+             "functions.");
+     }
+-    const callbackUrl = `${siteUrl}${CALLBACK_PATH}`;
++    const callbackUrl = callbackOverride || `${siteUrl}${CALLBACK_PATH}`;
+     await ctx.db.insert("authorizationRequests", {
+         ...fields,
+         callbackUrl,
+diff --git a/dist/methods/anonymous/server.public.d.ts b/dist/methods/anonymous/server.public.d.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..5c0fb8234ebc10f58a03bffed2319acb1b8e39f3
+--- /dev/null
++++ b/dist/methods/anonymous/server.public.d.ts
+@@ -0,0 +1,16 @@
++// Added by Rama's patch: the published server.d.ts is empty because the method
++// is marked @internal upstream. Remove with the patch once it ships publicly.
++import type { RegisteredMutation } from "convex/server";
++import type { ComponentApi } from "../../components/anonymous/_generated/component.js";
++import type { SignInComplete, UserCallbacks } from "../../lib/types.js";
++import type { AuthCore } from "../../server/setup.js";
++export declare function setupAnonymous<UsersTable extends string>(
++  core: AuthCore<UsersTable>,
++  options: { component: ComponentApi },
++): {
++  attachUserCallbacks(
++    callbacks: UserCallbacks<"anonymous", Record<string, never>, UsersTable>,
++  ): {
++    signInAnonymously: RegisteredMutation<"public", Record<string, never>, Promise<SignInComplete>>;
++  };
++};
+diff --git a/package.json b/package.json
+index 66d00c8a1a7a2385e9c3dd200a5fef836c6a237b..1fbe43332d7ef841dda5b05ae759c08db1879ff4 100644
+--- a/package.json
++++ b/package.json
+@@ -177,6 +177,14 @@
+       "types": "./dist/methods/username-passkey/react-custom.d.ts",
+       "default": "./dist/methods/username-passkey/react-custom.js"
+     },
++    "./methods/anonymous/server": {
++      "types": "./dist/methods/anonymous/server.public.d.ts",
++      "default": "./dist/methods/anonymous/server.js"
++    },
++    "./methods/anonymous/react": {
++      "types": "./dist/methods/anonymous/react.d.ts",
++      "default": "./dist/methods/anonymous/react.js"
++    },
+     "./methods/oauth/react": {
+       "convex-auth-internal-types": {
+         "types": "./dist/internal-types/methods/oauth/react.d.ts"
+@@ -356,6 +364,22 @@
+       "default": "./dist/components/passkey/_generated/component.js"
+     },
+     "./components/passkey/test": "./src/testing/passkey.ts",
++    "./components/anonymous/convex.config.js": {
++      "types": "./dist/components/anonymous/convex.config.d.ts",
++      "default": "./dist/components/anonymous/convex.config.js"
++    },
++    "./components/anonymous/convex.config": {
++      "types": "./dist/components/anonymous/convex.config.d.ts",
++      "default": "./dist/components/anonymous/convex.config.js"
++    },
++    "./components/anonymous/_generated/component.js": {
++      "types": "./dist/components/anonymous/_generated/component.d.ts",
++      "default": "./dist/components/anonymous/_generated/component.js"
++    },
++    "./components/anonymous/_generated/component": {
++      "types": "./dist/components/anonymous/_generated/component.d.ts",
++      "default": "./dist/components/anonymous/_generated/component.js"
++    },
+     "./components/google/convex.config.js": {
+       "convex-auth-internal-types": {
+         "types": "./dist/internal-types/components/google/convex.config.d.ts"
+diff --git a/src/components/apple/convex.config.ts b/src/components/apple/convex.config.ts
+index d56ad813313212b74b6dbc52c0b3f9bf1619508d..bfb624d7164535ad91b43f5f526c820d58f859a5 100644
+--- a/src/components/apple/convex.config.ts
++++ b/src/components/apple/convex.config.ts
+@@ -33,6 +33,9 @@ const component = defineComponent("authApple", {
+     TEAM_ID: v.string(),
+     KEY_ID: v.string(),
+     PRIVATE_KEY: v.string(),
++    // Rama patch: overrides the callback URL (a gateway in front of
++    // several deployments). See lib/oauth/dbHelpers.
++    CALLBACK_URL: v.optional(v.string()),
+   },
+ });
+ 
+diff --git a/src/components/google/convex.config.ts b/src/components/google/convex.config.ts
+index 86d0cfc5be203188e494a466b62d356382423541..9bf760e06bf24267c11aeb2c1214f6015f80f102 100644
+--- a/src/components/google/convex.config.ts
++++ b/src/components/google/convex.config.ts
+@@ -19,6 +19,9 @@ const component = defineComponent("authGoogle", {
+   env: {
+     CLIENT_ID: v.string(),
+     CLIENT_SECRET: v.string(),
++    // Rama patch: overrides the callback URL (a gateway in front of
++    // several deployments). See lib/oauth/dbHelpers.
++    CALLBACK_URL: v.optional(v.string()),
+   },
+ });
+ 
+diff --git a/src/lib/oauth/dbHelpers.ts b/src/lib/oauth/dbHelpers.ts
+index d9e585a6f4d8375908343043a490b05922d71c4d..9b32388f276af85c8fc73b7239ffd803e16be9d4 100644
+--- a/src/lib/oauth/dbHelpers.ts
++++ b/src/lib/oauth/dbHelpers.ts
+@@ -79,15 +79,19 @@ export async function insertAuthorizationRequest<
+   // convex/convex-backend@64c163a (July 2026); cloud always has it,
+   // self-hosted may not.
+   // TODO: remove this check when no longer needed.
++  // Rama patch: CALLBACK_URL (optional component env) overrides the
++  // callback, so several deployments can share one registered redirect URI
++  // behind a gateway (apps/gateway). Same as Onda's.
++  const callbackOverride = process.env.CALLBACK_URL;
+   const siteUrl = process.env.CONVEX_SITE_URL;
+-  if (siteUrl === undefined) {
++  if (!callbackOverride && siteUrl === undefined) {
+     throw new Error(
+       "CONVEX_SITE_URL is not visible inside the oauth component. " +
+         "This requires a Convex backend with system env vars in component " +
+         "functions.",
+     );
+   }
+-  const callbackUrl = `${siteUrl}${CALLBACK_PATH}`;
++  const callbackUrl = callbackOverride || `${siteUrl}${CALLBACK_PATH}`;
+   await ctx.db.insert("authorizationRequests", {
+     ...fields,
+     callbackUrl,

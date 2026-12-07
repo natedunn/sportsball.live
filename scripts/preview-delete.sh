@@ -9,7 +9,9 @@ set -eu
 
 name="$(WORKERS_CI_BRANCH="$1" sh "$(dirname "$0")/preview-name.sh")"
 [ -n "$name" ] || { echo "preview-delete: no preview name for '$1'" >&2; exit 1; }
-[ "$name" != main ] || { echo "preview-delete: main has no preview" >&2; exit 1; }
+case "$name" in
+main | staging) echo "preview-delete: $name has no preview" >&2; exit 1 ;;
+esac
 : "${CLOUDFLARE_ACCOUNT_ID:?CLOUDFLARE_ACCOUNT_ID is not set}"
 : "${CLOUDFLARE_API_TOKEN:?CLOUDFLARE_API_TOKEN is not set}"
 : "${CONVEX_MANAGEMENT_TOKEN:?CONVEX_MANAGEMENT_TOKEN is not set}"

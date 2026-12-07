@@ -24,8 +24,8 @@
 		"prod": {
 			"name": "sportsball-gateway",
 			"routes": [{ "pattern": "gateway.sportsball.live", "zone_name": "sportsball.live", "custom_domain": true }],
-			// Only the prod deployment (harmless-coyote-806).
-			"vars": { "ALLOWED_TARGETS": "https://harmless-coyote-806.convex.site" },
+			// Production (harmless-coyote-806) and staging (dashing-donkey-946).
+			"vars": { "ALLOWED_TARGETS": "https://harmless-coyote-806.convex.site,https://dashing-donkey-946.convex.site" },
 			"ratelimits": [{ "name": "CALLBACK_LIMITER", "namespace_id": "2002", "simple": { "limit": 30, "period": 60 } }]
 		}
 	}

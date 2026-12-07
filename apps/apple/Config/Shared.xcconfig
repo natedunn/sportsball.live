@@ -1,0 +1,33 @@
+// Settings every build shares. Per-machine values (team override, local
+// backend URL) go in Local.xcconfig, written by `pnpm apple` and not committed.
+
+// Paid Apple Developer Team (Nathan Eugene Dunn). Local.xcconfig can override.
+DEVELOPMENT_TEAM = 58S75P48NT
+
+// Releases are live.sportsball.app; development builds live.sportsball.dev, so
+// both can sit side-by-side on one iPhone.
+SPORTSBALL_BUNDLE_ID = live.sportsball.dev
+SPORTSBALL_BUNDLE_ID[config=Release] = live.sportsball.app
+
+// Home Screen name under the icon.
+SPORTSBALL_APP_NAME = Sportsball (dev)
+SPORTSBALL_APP_NAME[config=Release] = Sportsball
+
+// Google sign-in: the "Sportsball iOS" client (public; ships in the app).
+SPORTSBALL_GOOGLE_CLIENT_ID = 1019170454821-hm21ktjgd99vh4f1a6edbas00br4cq8o.apps.googleusercontent.com
+SPORTSBALL_GOOGLE_URL_SCHEME = com.googleusercontent.apps.1019170454821-hm21ktjgd99vh4f1a6edbas00br4cq8o
+
+// Backends. "//" starts a comment in xcconfig, hence $().
+SPORTSBALL_CONVEX_URL = https:/$()/harmless-coyote-806.convex.cloud
+SPORTSBALL_WEB_URL = https:/$()/sportsball.live
+
+// Development builds can also target staging (never in Release).
+SPORTSBALL_STAGING_URL = https:/$()/dashing-donkey-946.convex.cloud
+SPORTSBALL_STAGING_URL[config=Release] =
+
+#include? "Local.xcconfig"
+
+// Release builds (TestFlight, App Store) always talk to production, whatever
+// Local.xcconfig points development builds at.
+SPORTSBALL_CONVEX_URL[config=Release] = https:/$()/harmless-coyote-806.convex.cloud
+SPORTSBALL_WEB_URL[config=Release] = https:/$()/sportsball.live

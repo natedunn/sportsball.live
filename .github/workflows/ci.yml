@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  push:
+    branches: [staging, main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Types, lint, tests & build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - name: Build web
+        run: pnpm build
+        env:
+          VITE_CONVEX_URL: ${{ secrets.VITE_CONVEX_URL || 'https://placeholder.convex.cloud' }}
+          VITE_CONVEX_SITE_URL: ${{ secrets.VITE_CONVEX_SITE_URL || 'https://placeholder.convex.site' }}
+
+  changelog:
+    name: CHANGELOG
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: changes/ has a file from this PR
+        if: github.base_ref == 'staging' && !contains(github.event.pull_request.labels.*.name, 'skip-changelog')
+        run: |
+          files=$(git diff --name-only --diff-filter=AM "${{ github.event.pull_request.base.sha }}"...HEAD -- 'changes/*.md' | grep -v '^changes/README.md$' || true)
+          if [ -z "$files" ]; then
+            echo "::error::Add a file to changes/ saying what changed (changes/README.md), or label the PR skip-changelog."
+            exit 1
+          fi
+          node scripts/changes.mjs check $files
+
+      - name: This is a release
+        if: github.base_ref == 'main'
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "::error::v$version is already released. Pull requests into main are releases: run 'pnpm release <next version>' (docs/release.md)."
+            exit 1
+          fi
+          if ! grep -qx "## $version" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## $version' section. Run 'pnpm release $version' (docs/release.md)."
+            exit 1
+          fi

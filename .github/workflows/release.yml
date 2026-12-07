@@ -1,76 +1,60 @@
 name: Release
 
+# After a release merges into main (Workers Builds deploys production from the
+# same push): tag v<version> and publish the GitHub release from CHANGELOG.md,
+# then bring staging up to main. See docs/release.md.
 on:
   push:
     branches: [main]
-  pull_request:
-    branches: [main]
+
+concurrency:
+  group: release
+
+permissions:
+  contents: write
+  pull-requests: write
 
 jobs:
-  test:
-    name: Test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install pnpm
-        # Version from package.json "packageManager".
-        uses: pnpm/action-setup@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: "pnpm"
-
-      - name: Install dependencies
-        run: pnpm install
-
-      - name: Type check
-        run: pnpm tsc
-
-      - name: Lint
-        run: pnpm lint
-
-      - name: Run tests
-        run: pnpm test
-
-      - name: Build
-        run: pnpm build
-        env:
-          VITE_CONVEX_URL: ${{ secrets.VITE_CONVEX_URL }}
-          VITE_CONVEX_SITE_URL: ${{ secrets.VITE_CONVEX_SITE_URL }}
-
   release:
-    name: Release
-    needs: test
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main'
-    permissions:
-      contents: write
-      issues: write
-      pull-requests: write
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Install pnpm
-        # Version from package.json "packageManager".
-        uses: pnpm/action-setup@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: "pnpm"
-
-      - name: Install dependencies
-        run: pnpm install
-
-      - name: Release
+      - name: Tag and publish
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npx semantic-release
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "v$version is already released; nothing to publish."
+            exit 0
+          fi
+          awk -v v="## $version" '$0==v{on=1;next} /^## /{on=0} on && !/^Released [0-9-]+$/' CHANGELOG.md > notes.md
+          if ! grep -q '^- ' notes.md; then
+            echo "::warning::CHANGELOG.md has no entries for $version; not releasing it."
+            exit 0
+          fi
+          gh release create "v$version" --target "$GITHUB_SHA" --title "Sportsball $version" --notes-file notes.md --latest
 
-# Deploys run in Cloudflare Workers Builds, not here: docs/deploy.md.
+      - name: Bring staging up to main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git rev-parse -q --verify refs/remotes/origin/staging >/dev/null; then
+            echo "No staging branch yet: starting it from main."
+            git push origin "$GITHUB_SHA:refs/heads/staging"
+            exit 0
+          fi
+          git checkout -B staging origin/staging
+          if git merge --ff-only origin/main || git merge --no-edit origin/main; then
+            git push origin staging
+          else
+            git merge --abort
+            gh pr create --base staging --head main --title "Merge main into staging" \
+              --body "main has changes staging doesn't, and they conflict. Resolve and merge (a merge commit) so the next release includes them." \
+              || echo "A pull request main -> staging is already open."
+          fi
